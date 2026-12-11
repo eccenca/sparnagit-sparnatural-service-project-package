@@ -189,6 +189,23 @@ test('depictionCss only accepts http(s) and relative URLs, escaped', () => {
   assert.doesNotMatch(config.toTurtle(m, 'en'), /fa-cmem-dep-0"/);
 });
 
+test('depictionCss accepts inline data:image URIs (icons of shapes edited in CMEM), but no other data: types', () => {
+  const svg64 = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=';
+  const m = { mode: 'shapes', entities: [
+    { class: 'http://x/1', label: '1', icon: null, depiction: svg64, order: 1, count: 1, properties: [] },
+    { class: 'http://x/2', label: '2', icon: null, depiction: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>', order: 2, count: 1, properties: [] },
+    { class: 'http://x/3', label: '3', icon: null, depiction: 'data:text/html;base64,PHNjcmlwdD4=', order: 3, count: 1, properties: [] },
+    { class: 'http://x/4', label: '4', icon: 'fa-solid fa-star', depiction: 'data:image/png', order: 4, count: 1, properties: [] },
+  ] };
+  const css = config.depictionCss(m);
+  assert.match(css, new RegExp(`\\.fa-cmem-dep-1::before \\{[^}]*url\\("${svg64.replace(/[+/]/g, '\\$&')}"\\)`));
+  assert.match(css, /\.fa-cmem-dep-2::before \{[^}]*url\("data:image\/svg\+xml;utf8,%3Csvg%20xmlns=%22http:\/\/www\.w3\.org\/2000\/svg%22\/%3E"\)/);
+  assert.doesNotMatch(css, /text\/html|fa-cmem-dep-3|fa-cmem-dep-4/);
+  const ttl = config.toTurtle(m, 'en');
+  assert.match(ttl, /volipi:iconName "fa-cmem-dep fa-cmem-dep-1"/);
+  assert.match(ttl, /volipi:iconName "fa-solid fa-star"/);
+});
+
 test('geo:wktLiteral properties get the map widget (core:MapProperty)', () => {
   const WKT = 'http://www.opengis.net/ont/geosparql#wktLiteral';
   assert.equal(config.widgetFor({ kind: 'literal', datatype: WKT }, 0), 'map');

@@ -33,8 +33,8 @@ The package installs:
    applicable shapes it offers every type and property found in the data.
    **Mode *Raw*:** ignores the shapes and offers every type, relation and value property found in the data — useful
    when the shapes are incomplete. Switch with the *Mode* selector in the header.
-4. **Icons** come from `foaf:depiction` (image URL) of the node shape, else of the class — the usual CMEM way to
-   declare icons. A Sparnatural `volipi:iconName` (Font Awesome class) is used when there is no depiction.
+4. **Icons** come from `foaf:depiction` (image URL, or an inline `data:image/…` IRI as the CMEM shape editor stores
+   it) of the node shape, else of the class — the usual CMEM way to declare icons. A Sparnatural `volipi:iconName` (Font Awesome class) is used when there is no depiction.
 5. Value properties (text, numbers, dates, yes/no) are listed under the pseudo-types *Text*, *Number*, *Date* … in
    the second dropdown: for example *Hardware → Number → width (mm)*.
 6. Results show **labels**; every resource links to **Explore**, with a **BKE** button next to it (new tab, same
