@@ -29,12 +29,17 @@ The package installs:
    their labels and icons.
 3. **Mode *Shaped* (default) — shapes win:** if the central *CMEM Shapes Catalog* (`https://vocab.eccenca.com/shacl/`
    and its imports) has a node shape for at least one of these types, the query builder offers exactly the shaped
-   types and their property shapes (names, order and ranges from the shapes) and hides everything else. Without
-   applicable shapes it offers every type and property found in the data.
+   types and their property shapes (names, order and ranges from the shapes) and hides everything else; an incoming
+   relation is offered when a property shape declares it with `shui:inversePath true`. Without applicable shapes it
+   offers every type and property found in the data.
    **Mode *Raw*:** ignores the shapes and offers every type, relation and value property found in the data — useful
    when the shapes are incomplete. Switch with the *Mode* selector in the header.
+   Without shapes (and in *Raw*), every relation is also offered in the **incoming** direction, marked with ⬅ and
+   listed after the outgoing ones: if *Sicherstellung → sichergestellteWaffe → Waffe* is in the data, *Waffe* offers
+   *⬅ sichergestellteWaffe → Sicherstellung*.
 4. **Icons** come from `foaf:depiction` (image URL, or an inline `data:image/…` IRI as the CMEM shape editor stores
-   it) of the node shape, else of the class — the usual CMEM way to declare icons. A Sparnatural `volipi:iconName` (Font Awesome class) is used when there is no depiction.
+   it) of the node shape, else of the class — the usual CMEM way to declare icons. A Sparnatural `volipi:iconName`
+   (Font Awesome class) is used when there is no depiction.
 5. Value properties (text, numbers, dates, yes/no) are listed under the pseudo-types *Text*, *Number*, *Date* … in
    the second dropdown: for example *Hardware → Number → width (mm)*.
 6. Results show **labels**; every resource links to **Explore**, with a **BKE** button next to it (new tab, same

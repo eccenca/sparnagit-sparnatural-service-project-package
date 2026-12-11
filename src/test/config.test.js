@@ -39,6 +39,32 @@ test('statistics mode: entities by count, properties with ranges and widgets', (
   assert.equal(q.widget, 'date');
 });
 
+test('statistics mode: incoming relations from the observed data, after the outgoing ones, as sh:inversePath', () => {
+  const C = 'http://x/C';
+  const s = sample();
+  s.classes.push({ iri: C, label: 'Thing C', count: 3 });
+  s.properties.push(
+    { domain: C, path: P, count: 3, objectClasses: [B], datatypes: [] }, // second domain for the same incoming p
+    { domain: 'http://x/NotOffered', path: Q, count: 1, objectClasses: [B], datatypes: [] }, // subject class not offered
+    { domain: B, path: Q, count: 2, objectClasses: [], datatypes: [XSD + 'string'] }, // outgoing literal of B
+  );
+  const m = config.buildModel(s, [], { shapes: 'off' });
+  const b = m.entities.find((e) => e.class === B);
+  assert.deepEqual(b.properties.map((x) => [x.path, x.inverse, x.label]), [[Q, false, 'has q'], [P, true, '⬅ has p']]);
+  const inv = b.properties.find((x) => x.inverse);
+  assert.deepEqual(inv.range, { kind: 'entity', classes: [A, C] });
+  assert.equal(inv.widget, 'list');
+  assert.ok(!m.entities.find((e) => e.class === A).properties.some((x) => x.inverse), 'A has no incoming relation');
+  assert.match(config.toTurtle(m, 'en'), /<[^>]*\/B_p_of> sh:path \[ sh:inversePath <http:\/\/x\/p> \]/);
+});
+
+test('shapes mode adds no incoming relations from the data (shapes declare them with shui:inversePath)', () => {
+  const shapeA = { id: 'http://s/A', targetClass: A, name: 'A', icon: null, order: 1, properties: [] };
+  const shapeB = { id: 'http://s/B', targetClass: B, name: 'B', icon: null, order: 2, properties: [] };
+  const m = config.buildModel(sample(), [shapeA, shapeB], { shapes: 'auto' });
+  assert.ok(!m.entities.some((e) => e.properties.some((x) => x.inverse)));
+});
+
 test('shapes mode: only shaped classes; property dropped when its range is not offered', () => {
   const shapeA = { id: 'http://s/A', targetClass: A, name: 'Shaped A', icon: 'fa-solid fa-star', order: 1,
     properties: [
