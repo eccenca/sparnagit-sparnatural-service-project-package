@@ -93,8 +93,9 @@ Never edit `src/dist/` or `projects/sparnatural-service/resources/` — both are
   Sparnatural is LGPL-3.0 while this package is Apache-2.0: its files must stay separate under
   `vendor/sparnatural/` with their license texts and must never be merged into our own JS. Update
   `src/vendor/NOTICE.md` and the third-party table in DOCUMENTATION.md with every version change.
-- **Escaping.** Sparnatural's widgets and TableX insert label values into HTML unescaped. Three places compensate:
-  `sparql.neutralizeLiterals()` for widget queries, `links.safeBindingSet` for result tables, and
+- **Escaping.** Sparnatural's widgets, TableX and the Map plugin's popups insert values into HTML unescaped. These
+  places compensate: `sparql.neutralizeLiterals()` for widget queries, `links.safeBindingSet` for result tables,
+  `links.mapPopupHtml()` replacing the Map plugin's `createPopUpString` (a test checks the pinned bundle still has it), and
   `links.parseLinks()`, which accepts only local paths and `http(s)` templates. `fulltext.prepareWidgetQuery()` turns
   the raw typed text of Lucene autocompletes into a safe prefix query (Sparnatural inserts `$key` unescaped).
   `config.toTurtle` escapes IRIs and literals for the generated Turtle. Don't bypass them.

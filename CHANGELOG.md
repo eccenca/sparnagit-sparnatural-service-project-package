@@ -10,7 +10,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Added
 
+- map popups link resources to Explore, with the BKE chip next to them, like the table (in a new tab)
 - expression assist for *Full text (Lucene)*: word completion from the index (for the line's type, in the chosen graph), field aliases (`label:`, `prefLabel:`, `notation:`, …), a live hit count or the syntax error, and chips for `AND` / `OR` / `NOT` / quotes / parentheses / `*` / `~`
+
+### Fixed
+
+- map popups inserted labels and values from the data into the page as HTML (script injection); they are escaped now
 
 
 ## [14.2.0-5] 2026-12-11

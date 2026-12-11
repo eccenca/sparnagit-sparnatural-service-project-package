@@ -66,6 +66,8 @@ results there. The application view must have the query module enabled (the *Sea
 - **Filter by area:** properties with `geo:wktLiteral` values appear as the type *Location*; *Open Map* lets you draw
   a rectangle or polygon, and the search keeps only geometries within it (GeoSPARQL `geof:sfWithin`). This needs a
   store with GeoSPARQL support (GraphDB: GeoSPARQL plugin enabled).
+- **Popups:** clicking a marker shows the result's values; resources link to Explore with the BKE chip next to them,
+  like in the table (both open in a new tab, see the `links` parameter).
 - The background maps are loaded from `tile.openstreetmap.org`. In networks without internet access the map shows
   the geometries without background tiles.
 

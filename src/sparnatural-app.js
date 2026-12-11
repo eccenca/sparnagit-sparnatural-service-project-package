@@ -593,13 +593,21 @@
   tablex.config.openIriInNewWindow = true;
   tablex.config.lang = params.lang;
   tablex.config.bindingSetAdapter = CS.links.safeBindingSet; // TableX renders label bindings as HTML
-  tablex.config.uriHrefAdapter = (iri) => {
+  /** First link target (Explore by default) of a resource; remembered for the extra link chips and graph lookup. */
+  const resourceHref = (iri) => {
     const href = CS.links.expandLink(params.links[0].template, { view, graph: params.graph, resource: iri }).replace(/'/g, '%27');
     hrefToIri.set(href, iri);
     return href;
   };
+  tablex.config.uriHrefAdapter = resourceHref;
+  // Workaround for the pinned Map plugin: its popups insert IRIs, labels and values unescaped and link the plain IRI.
+  // Ours escape everything and link like the table (the chips below follow as well). Checked by test/links.test.js.
+  const mapPlugin = yasr.plugins.Map;
+  mapPlugin.createPopUpString = function (binding) {
+    return CS.links.mapPopupHtml(binding, { skipDatatypes: this.config.geoDataType || [], hrefFor: resourceHref });
+  };
 
-  // Extra link targets: chips after every resource link of the table.
+  // Extra link targets: chips after every resource link of the table and of the map popups.
   if (params.links.length > 1) {
     const decorate = () => {
       for (const a of $('yasr').querySelectorAll('a.iri')) {
