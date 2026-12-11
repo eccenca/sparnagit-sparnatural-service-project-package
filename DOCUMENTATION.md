@@ -106,7 +106,8 @@ unless it changes how they are built.
 
 Building it reads each graph of the import closure on its own and joins the parts (relations whose types live in
 different graphs included): a closure of many graphs costs about as much as its graphs together, not their number
-times the whole. Only graphs you can read take part. In mode *Shaped*, only the shaped types are read.
+times the whole. Only graphs you can read take part. In mode *Shaped*, the page only checks what the shapes need:
+whether each shaped property occurs, and its values only where the shape leaves the range open.
 
 ## Use it in your own application view
 

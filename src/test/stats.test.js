@@ -191,3 +191,10 @@ test('collectStats: property queries per class, at most 4 at a time, same statis
   const single = stats.parseProperties(fixture('prod-inst-properties')).filter((p) => known.has(p.domain));
   assert.deepEqual(norm(s.properties), norm(single));
 });
+
+test('parseProperties: datatypes most frequent first (the literal range takes the first)', () => {
+  const lit = (dt, n) => ({ c: { type: 'uri', value: 'http://x/A' }, p: { type: 'uri', value: 'http://x/p' }, dt: { type: 'uri', value: dt }, n: { type: 'literal', value: String(n) } });
+  const XS = 'http://www.w3.org/2001/XMLSchema#';
+  const [p] = stats.parseProperties({ results: { bindings: [lit(XS + 'integer', 5), lit(XS + 'string', 2), lit(XS + 'string', 4)] } });
+  assert.deepEqual(p.datatypes, [XS + 'string', XS + 'integer']); // 6 against 5
+});

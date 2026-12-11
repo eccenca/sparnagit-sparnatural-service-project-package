@@ -34,11 +34,21 @@ the build id, so every release rebuilt every configuration.
    statements, else the type statements of A (measured 0.5 s vs 8.5 s, and 1.3 s vs 17.6 s the other way round).
    Graphs without the wanted classes are never the subject side. 4 queries at a time, largest first.
    `FROM <g>` is not an option: CMEM expands it to the imports of g.
-2. **Shapes mode reads less**: the classes are read first (one exact count query on the closure), then the shapes;
-   `config.shapesFocus()` gives the shaped classes and the paths of their property shapes plus the label paths, and
-   only those classes are profiled. Paths are filtered afterwards, not in the queries: `VALUES ?p` or
-   `FILTER(?p IN …)` made GraphDB scan those predicates first (Delikt: 7.5 s without, 9.5 s with its 21 paths, 21 s
-   with all 57 paths of the ISI shapes).
+2. **Shapes mode probes** (14.2.0-8, `probe.js`; 14.2.0-7 profiled the shaped classes only, which saved nothing on
+   the integration graph, where every class has a shape): the classes are read first (one exact count query on the
+   closure), then the shapes; `config.shapesFocus()` gives the applicable shapes. Of the 155 ISI property shapes, 151
+   name their range (`sh:datatype` or an offered `sh:class`): an `ASK { ?s a C ; p ?o }` on the closure decides them,
+   GraphDB stops at the first match. The others get an exact range query for that class and path (with counts: the
+   most frequent datatype first), inverse paths the observed domains (`LIMIT 1` when the shape names an offered
+   class), label paths one datatype (hidden label property). Worst probe: a path frequent elsewhere but absent for the
+   class, no early stop (1.5 s on 10 graphs); an unused path takes 30 ms. Path lists in the profile queries were no
+   alternative: `VALUES ?p` or `FILTER(?p IN …)` made GraphDB scan those predicates first (Delikt: 7.5 s without,
+   21 s with the 57 ISI paths).
+   Range classes are ordered by the types list in every mode (the order of statistics rows is incidental; probes have
+   no row order to copy).
+   Raw/statistics mode cannot probe: it has to discover every property, and the scan `?s a C ; ?p ?o` is ~70 % of a
+   profile query (Delikt 5.1 of 7.1 s; one sample object per property: also 5.1 s). Less would mean fewer subjects,
+   i.e. missed rare properties.
 3. **Cache key** `cache.CONFIG_VERSION` instead of the build id; `test/cache.test.js` hashes the code that builds a
    cached configuration and fails until version and hash are recorded.
 
@@ -59,5 +69,5 @@ closure, focus). Against the instance (store idle before each run, checked with 
 | user without `waffenregister` | 122 s | 28.5 s, 193 queries | 112, same as before |
 | `vbs` alone (admin) | 15.2 s | 16.6 s → size query skipped for one graph | 51, same as before |
 
-Shapes mode gives the same model as with full statistics. On the integration graph every class has a shape, so it
-takes as long as statistics mode.
+Shapes mode with probes (14.2.0-8) gives the same model as with the full statistics: integration graph admin
+38 s → 4.7 s (201 queries), restricted user 29 s → 4.2 s, `vbs` 16 s → 4.9 s.

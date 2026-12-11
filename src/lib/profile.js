@@ -176,15 +176,13 @@
 
   /**
    * SPARQL bindings (?c ?p ?oc ?dt ?n, for stats.parseProperties) of the properties of `classes` across `graphs`
-   * (from describeGraphs); rows of other paths are dropped when `paths` is given. Largest work first, CONCURRENCY
-   * queries at a time.
+   * (from describeGraphs). Largest work first, CONCURRENCY queries at a time.
    */
-  async function profileProperties(exec, graphs, { classes, paths = null }) {
-    const pathSet = paths ? new Set(paths) : null;
+  async function profileProperties(exec, graphs, { classes }) {
     const out = [];
     const keep = (json) => {
       for (const r of sparql.rows(json)) {
-        if (!r.c || !r.p || !classes.has(r.c.value) || (pathSet && !pathSet.has(r.p.value))) continue;
+        if (!r.c || !r.p || !classes.has(r.c.value)) continue;
         out.push(r);
       }
       return json;

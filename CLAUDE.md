@@ -54,15 +54,19 @@ task vendor                    # re-download pinned third-party files (only to c
 3. `stats.collectStats()` — classes with exact instance counts (one query on the closure), then the `focus` callback:
    `shapes.loadShapesOrNote()` reads the node/property shapes of the central catalog `https://vocab.eccenca.com/shacl/`
    for those classes (skipped in mode `raw`; any failure degrades to statistics plus a note), and
-   `config.shapesFocus()` limits the property statistics to the shaped classes (shapes mode needs no more).
-4. Properties with observed ranges — `profile.js`, per graph: GraphDB looks every pattern up once per graph of a
-   multi-graph dataset, so queries over the closure cost about #graphs × a single-graph query. Instead: the readable
-   graphs (`/dataplatform/graphs/list`) of the `owl:imports` closure, per graph its types and size, per class and graph
-   the local properties, and pairwise joins for subject/object types in other graphs — all with constant
-   `GRAPH <g>` (never `FROM <g>`: CMEM expands that to the imports of g). Same facts as the merged closure; the unit
-   tests compare against a brute-force profile. Without the graph list (or for *All graphs*) the per-class queries
-   run on the dataset as before. Then labels and `foaf:depiction` on the closure, and `fulltext.detect()` asks GraphDB
-   for the Lucene connector (`fulltext` parameter, default `cmembaseindex`).
+   `config.shapesFocus()` returns the applicable shapes (null → statistics mode).
+4. Properties with observed ranges. **Shapes mode — `probe.js`:** only what `buildModel` reads, per property shape:
+   an `ASK` for existence when the shape names the range (`sh:datatype`, offered `sh:class`), an exact range query for
+   that class and path otherwise, the domains of inverse paths, one datatype of the label paths — on the closure as
+   dataset; the unit tests require the same model as from the full statistics. **Statistics mode — `profile.js`,
+   per graph:** GraphDB looks every pattern up once per graph of a multi-graph dataset, so queries over the closure
+   cost about #graphs × a single-graph query. Instead: the readable graphs (`/dataplatform/graphs/list`) of the
+   `owl:imports` closure, per graph its types and size, per class and graph the local properties, and pairwise joins
+   for subject/object types in other graphs — all with constant `GRAPH <g>` (never `FROM <g>`: CMEM expands that to
+   the imports of g). Same facts as the merged closure; the unit tests compare against a brute-force profile. Without
+   the graph list (or for *All graphs*) the per-class queries run on the dataset as before. Then labels and
+   `foaf:depiction` on the closure, and `fulltext.detect()` asks GraphDB for the Lucene connector (`fulltext`
+   parameter, default `cmembaseindex`).
 5. `config.buildModel()` — **all-or-nothing mode decision**: one applicable node shape switches the whole graph to
    `shapes` mode (unshaped classes and properties are then hidden); otherwise `statistics` mode; no classes →
    `empty`. With the Lucene index, every type gets a *Full text* pseudo-property (`sh:inversePath luc:entities`) and

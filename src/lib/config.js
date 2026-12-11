@@ -38,18 +38,13 @@
   }
 
   /**
-   * What shapes mode needs from the data: the classes of the applicable shapes (target class has instances, as in
-   * buildModel) and the paths of their property shapes plus the label paths. Null when no shape applies (statistics
-   * mode needs everything). Domains of inverse paths are target classes, too: only offered classes become ranges.
+   * Shapes mode, decided before the property statistics: the applicable shapes (target class has instances, as in
+   * buildModel) and the label paths, for probe.probeShapes. Null when no shape applies (statistics mode).
    */
   function shapesFocus(shapeList, classIris) {
     const known = new Set(classIris);
     const applicable = (shapeList || []).filter((s) => known.has(s.targetClass));
-    if (!applicable.length) return null;
-    return {
-      classes: [...new Set(applicable.map((s) => s.targetClass))],
-      paths: [...new Set([...applicable.flatMap((s) => s.properties.map((p) => p.path)), ...LABEL_PATHS])],
-    };
+    return applicable.length ? { shapes: applicable, labelPaths: [...LABEL_PATHS] } : null;
   }
 
   function buildModel(st, shapeList, opts = {}) {
@@ -89,7 +84,9 @@
         .map((e, i) => ({ ...e, order: i + 1 }));
     }
     const offered = new Set(entities.map((e) => e.class));
-    const offeredOnly = (list) => [...new Set(list)].filter((c) => offered.has(c));
+    // range classes in the order of the types (the order of statistics rows is incidental)
+    const rank = new Map(entities.map((e, i) => [e.class, i]));
+    const offeredOnly = (list) => [...new Set(list)].filter((c) => offered.has(c)).sort((a, b) => rank.get(a) - rank.get(b));
     const entityRange = (list) => (list.length ? { kind: 'entity', classes: list } : null);
     const literalRange = (dts) => (dts.length ? { kind: 'literal', datatype: dts[0] } : null);
     const rangeCount = (range) => (range.kind === 'entity' ? range.classes.reduce((n, c) => n + (count.get(c) || 0), 0) : 0);

@@ -15,7 +15,7 @@
    * release that does not change the configuration keeps the caches (a rebuild of a large closure takes a while).
    * Bump it with every change that makes cached configurations wrong (test/cache.test.js watches that code).
    */
-  const CONFIG_VERSION = 1;
+  const CONFIG_VERSION = 2;
 
   const PREFIX = 'cmem-sparnatural:';
 
