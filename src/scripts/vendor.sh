@@ -8,9 +8,9 @@ VENDOR="$ROOT/vendor"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-SPARNATURAL_VERSION=14.1.0
+SPARNATURAL_VERSION=14.2.0
 HELLO_URL="https://github.com/sparna-git/Sparnatural/releases/download/${SPARNATURAL_VERSION}/hello-sparnatural.zip"
-HELLO_SHA256=8a001a91543148790938eb24826c050bc1235a19f8d658dccbce78c4405c9592
+HELLO_SHA256=085e6f3284b2bc8970cc8eae364adae9792056e8066d1ccfb01a22e2d28d0705
 
 YASGUI_VERSION=4.2.28
 YASGUI_URL="https://registry.npmjs.org/@triply/yasgui/-/yasgui-${YASGUI_VERSION}.tgz"

@@ -6,6 +6,13 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
+## [14.2.0-1] 2026-12-11
+
+### Changed
+
+- Sparnatural 14.2.0 (see its [release notes](https://github.com/sparna-git/Sparnatural/releases/tag/14.2.0)); no change in behaviour for this package: the new in-browser `.rete` sources and the faceted-browsing improvements are not used here
+
+
 ## [14.1.0-2] 2026-11-26
 
 ### Added

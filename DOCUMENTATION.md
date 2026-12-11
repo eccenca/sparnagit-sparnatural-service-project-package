@@ -128,12 +128,12 @@ The project resources contain unmodified copies of:
 
 | Component | Version | License |
 |---|---|---|
-| [Sparnatural](https://github.com/sparna-git/Sparnatural) | 14.1.0 | GNU LGPL-3.0 |
-| [Sparnatural yasgui plugins](https://github.com/sparna-git/Sparnatural-yasgui-plugins) | as shipped with Sparnatural 14.1.0 | ISC |
+| [Sparnatural](https://github.com/sparna-git/Sparnatural) | 14.2.0 | GNU LGPL-3.0 |
+| [Sparnatural yasgui plugins](https://github.com/sparna-git/Sparnatural-yasgui-plugins) | as shipped with Sparnatural 14.2.0 | ISC |
 | [@triply/yasgui](https://www.npmjs.com/package/@triply/yasgui) | 4.2.28 | MIT |
 | [Font Awesome Free](https://fontawesome.com/) | 6.4.0 | Icons CC BY 4.0, fonts SIL OFL 1.1, code MIT |
 
 Sparnatural is a library under the GNU Lesser General Public License 3.0. This package (Apache-2.0) uses it
 unchanged, in its own files under `vendor/sparnatural/` with the license texts; you may replace these files with
 another build of Sparnatural. The source code is available at
-[github.com/sparna-git/Sparnatural/tree/14.1.0](https://github.com/sparna-git/Sparnatural/tree/14.1.0).
+[github.com/sparna-git/Sparnatural/tree/14.2.0](https://github.com/sparna-git/Sparnatural/tree/14.2.0).
