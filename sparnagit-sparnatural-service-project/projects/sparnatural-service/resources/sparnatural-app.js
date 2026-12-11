@@ -6,7 +6,7 @@
   'use strict';
 
   const CS = window.CmemSparnatural;
-  const VERSION = 'v14.2.0-4';
+  const VERSION = 'v14.2.0-5';
   const UI_LANGS = ['en', 'fr']; // languages of Sparnatural's own interface
   const $ = (id) => document.getElementById(id);
 
