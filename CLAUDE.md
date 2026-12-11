@@ -47,17 +47,20 @@ task vendor                    # re-download pinned third-party files (only to c
 `src/sparnatural-app.js` is DOM glue only; every rule lives in a tested module under `src/lib/`:
 
 1. `params.readParams()` — hash (`#graph=…`) wins over query (`?graph=…`).
-2. `cache.cacheKey()` over (build id, user IRI from `/dataplatform/userinfo`, graph, mode, lang) →
+2. `cache.cacheKey()` over (build id, user IRI from `/dataplatform/userinfo`, graph, mode, lang, Lucene index) →
    `localStorage` hit returns the cached Turtle (24 h). An unknown user yields a `null` key, so nothing is cached.
 3. `stats.collectStats()` — classes with instance counts, their properties with observed ranges, labels,
    `foaf:depiction`; progress reported per step.
 4. `shapes.loadShapesOrNote()` — node/property shapes of the central catalog `https://vocab.eccenca.com/shacl/`
    for exactly those classes (skipped in mode `raw`); any failure degrades to statistics plus a note.
+   Then `fulltext.detect()` asks GraphDB for the Lucene connector (`fulltext` parameter, default `cmembaseindex`).
 5. `config.buildModel()` — **all-or-nothing mode decision**: one applicable node shape switches the whole graph to
    `shapes` mode (unshaped classes and properties are then hidden); otherwise `statistics` mode; no classes →
-   `empty`. Then `config.toTurtle()` writes Sparnatural's SHACL vocabulary.
+   `empty`. With the Lucene index, every type gets a *Full text* pseudo-property (`sh:inversePath luc:entities`) and
+   autocompletes get a Lucene datasource. Then `config.toTurtle()` writes Sparnatural's SHACL vocabulary.
 6. The Turtle goes into a `blob:` URL as the `src` of a `<spar-natural>` element; the `endpoint` attribute carries
-   `?default-graph-uri=<graph>`, and the CMEM endpoint expands that to the `owl:imports` closure.
+   `?default-graph-uri=<graph>`, and the CMEM endpoint expands that to the `owl:imports` closure. On `queryUpdated`,
+   `fulltext.rewriteQuery()` turns the *Full text* criterion's REGEX filter into the Lucene connector query.
 7. Results render in Yasr with the vendored `TableX` and `Map` plugins; `links.js` builds the per-resource link
    targets from URL templates with `{view}`, `{graph}`, `{resource}`.
 
@@ -92,8 +95,9 @@ Never edit `src/dist/` or `projects/sparnatural-service/resources/` — both are
   `src/vendor/NOTICE.md` and the third-party table in DOCUMENTATION.md with every version change.
 - **Escaping.** Sparnatural's widgets and TableX insert label values into HTML unescaped. Three places compensate:
   `sparql.neutralizeLiterals()` for widget queries, `links.safeBindingSet` for result tables, and
-  `links.parseLinks()`, which accepts only local paths and `http(s)` templates. `config.toTurtle` escapes IRIs and
-  literals for the generated Turtle. Don't bypass them.
+  `links.parseLinks()`, which accepts only local paths and `http(s)` templates. `fulltext.prepareWidgetQuery()` turns
+  the raw typed text of Lucene autocompletes into a safe prefix query (Sparnatural inserts `$key` unescaped).
+  `config.toTurtle` escapes IRIs and literals for the generated Turtle. Don't bypass them.
 - **Version scheme**: Sparnatural's version plus a package revision, e.g. `14.1.0-1`. Releases are tags
   (`git describe` feeds the build), the changelog follows
   [Keep a Changelog](http://keepachangelog.com/) with an `[Unreleased]` section.

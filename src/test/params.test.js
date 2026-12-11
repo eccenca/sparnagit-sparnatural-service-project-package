@@ -48,3 +48,10 @@ test('shapes=off is an alias of mode=raw; mode wins when both are given', () => 
   assert.equal(readParams('', '#shapes=off', 'en').mode, 'raw');
   assert.equal(readParams('', '#shapes=off&mode=shaped', 'en').mode, 'shaped');
 });
+
+test('fulltext: GraphDB Lucene index name, default cmembaseindex, "off" or an invalid name disables it', () => {
+  assert.equal(readParams('', '', 'en').fulltext, 'cmembaseindex');
+  assert.equal(readParams('', '#fulltext=my_index-2', 'en').fulltext, 'my_index-2');
+  assert.equal(readParams('', '#fulltext=off', 'en').fulltext, null);
+  assert.equal(readParams('', '#fulltext=a>b', 'en').fulltext, null);
+});

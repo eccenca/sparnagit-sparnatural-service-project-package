@@ -6,6 +6,15 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
+## [Unreleased]
+
+### Added
+
+- full-text search with GraphDB's Lucene index (`cmembaseindex`): every type offers *Text → Full text (Lucene)*, which takes a Lucene expression (`glock AND 17`, `"…" OR walt*`, …); invalid expressions are reported readably
+- type-ahead (*Find*) of relations to large types searches the Lucene index: word prefixes anywhere in the label, ranked by relevance
+- parameter `fulltext`: name of the Lucene connector, `off` to disable
+
+
 ## [14.2.0-3] 2026-12-11
 
 ### Added

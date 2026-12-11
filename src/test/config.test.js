@@ -58,6 +58,37 @@ test('statistics mode: incoming relations from the observed data, after the outg
   assert.match(config.toTurtle(m, 'en'), /<[^>]*\/B_p_of> sh:path \[ sh:inversePath <http:\/\/x\/p> \]/);
 });
 
+test('full-text index: every type gets the "Full text" criterion first (inverse connector join, search widget)', () => {
+  const FT = { index: 'cmembaseindex' };
+  for (const [shapeList, mode] of [[[], 'statistics'], [[{ id: 'http://s/A', targetClass: A, name: 'A', icon: null, order: 1, properties: [] }], 'shapes']]) {
+    const m = config.buildModel(sample(), shapeList, { shapes: 'auto', fulltext: FT });
+    assert.equal(m.mode, mode);
+    for (const e of m.entities) {
+      const f = e.properties[0];
+      assert.deepEqual([f.fulltext, f.path, f.inverse, f.widget, f.range], [true, 'http://www.ontotext.com/connectors/lucene#entities', true, 'search', { kind: 'literal', datatype: XSD + 'string' }]);
+    }
+    const ttl = config.toTurtle(m, 'en');
+    assert.match(ttl, /<https:\/\/ns\.eccenca\.com\/sparnatural\/config\/A_fulltext> sh:path \[ sh:inversePath <http:\/\/www\.ontotext\.com\/connectors\/lucene#entities> \]/);
+  }
+  assert.ok(!config.buildModel(sample(), [], { shapes: 'auto' }).entities.some((e) => e.properties.some((p) => p.fulltext)));
+});
+
+test('full-text index: autocomplete widgets search the index (custom datasource), lists and others do not', () => {
+  const s = sample();
+  s.classes[1].count = 500; // B: autocomplete instead of list
+  const m = config.buildModel(s, [], { shapes: 'auto', fulltext: { index: 'cmembaseindex' } });
+  const p = m.entities.find((e) => e.class === A).properties.find((x) => x.path === P);
+  assert.equal(p.widget, 'autocomplete');
+  assert.equal(p.datasource, 'fulltext');
+  const ttl = config.toTurtle(m, 'en');
+  assert.match(ttl, /@prefix datasources: <http:\/\/data\.sparna\.fr\/ontologies\/sparnatural-config-datasources#> \./);
+  assert.match(ttl, /A_p> sh:path <http:\/\/x\/p>[^.]*datasources:datasource <https:\/\/ns\.eccenca\.com\/sparnatural\/config\/datasource_fulltext>/);
+  assert.equal(ttl.match(/datasource_fulltext> datasources:queryString "/g).length, 1);
+  assert.ok(ttl.includes("'''$key'''"), 'Lucene autocomplete template');
+  const plain = config.toTurtle(config.buildModel(s, [], { shapes: 'auto' }), 'en');
+  assert.doesNotMatch(plain, /datasource/);
+});
+
 test('shapes mode adds no incoming relations from the data (shapes declare them with shui:inversePath)', () => {
   const shapeA = { id: 'http://s/A', targetClass: A, name: 'A', icon: null, order: 1, properties: [] };
   const shapeB = { id: 'http://s/B', targetClass: B, name: 'B', icon: null, order: 2, properties: [] };

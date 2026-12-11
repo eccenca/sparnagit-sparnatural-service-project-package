@@ -11,7 +11,7 @@ function memoryStorage() {
   };
 }
 const throwing = (name) => () => { const e = new Error('nope'); e.name = name; throw e; };
-const base = { version: 'v1', user: 'http://u/1', graph: 'http://g/', shapes: 'auto', lang: 'en' };
+const base = { version: 'v1', user: 'http://u/1', graph: 'http://g/', shapes: 'auto', lang: 'en', fulltext: 'cmembaseindex' };
 const entry = { turtle: '@prefix x: <y> .', builtAt: 1000, mode: 'shapes' };
 
 test('write then read within 24h returns the entry; expired returns null', () => {
@@ -22,9 +22,9 @@ test('write then read within 24h returns the entry; expired returns null', () =>
   assert.equal(cache.readCache(s, key, 1000 + cache.MAX_AGE_MS + 1), null);
 });
 
-test('keys differ by version, user, graph, shapes and lang', () => {
+test('keys differ by version, user, graph, shapes, lang and full-text index', () => {
   const k = cache.cacheKey(base);
-  for (const change of [{ version: 'v2' }, { user: 'http://u/2' }, { graph: null }, { shapes: 'off' }, { lang: 'de' }]) {
+  for (const change of [{ version: 'v2' }, { user: 'http://u/2' }, { graph: null }, { shapes: 'off' }, { lang: 'de' }, { fulltext: null }]) {
     assert.notEqual(cache.cacheKey({ ...base, ...change }), k, JSON.stringify(change));
   }
   assert.ok(cache.cacheKey({ ...base, graph: null }).includes('"store"'));
@@ -63,6 +63,14 @@ test('cache keeps the depiction CSS with the configuration', () => {
   const s = memoryStorage();
   cache.writeCache(s, 'k', { ...entry, css: '.x{}' }, 1000);
   assert.equal(cache.readCache(s, 'k', 1000).css, '.x{}');
+});
+
+test('cache keeps the full-text index of the configuration (the query rewrite needs it after a cached load)', () => {
+  const s = memoryStorage();
+  cache.writeCache(s, 'k', { ...entry, fulltext: 'cmembaseindex' }, 1000);
+  assert.equal(cache.readCache(s, 'k', 1000).fulltext, 'cmembaseindex');
+  cache.writeCache(s, 'k2', entry, 1000);
+  assert.equal(cache.readCache(s, 'k2', 1000).fulltext, undefined);
 });
 
 test('unknown user: no cache key, and reading or writing without a key does nothing', () => {

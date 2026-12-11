@@ -69,6 +69,23 @@ results there. The application view must have the query module enabled (the *Sea
 - The background maps are loaded from `tile.openstreetmap.org`. In networks without internet access the map shows
   the geometries without background tiles.
 
+### Full-text search (GraphDB Lucene)
+
+When the store is GraphDB with Corporate Memory's Lucene index (`cmembaseindex`, built from label-like properties
+such as `rdfs:label`, `skos:prefLabel`, `skos:notation`, `rdfs:comment`, `dct:title`), the page uses it in two places:
+
+- **Full text criterion:** every type offers *Text → Full text (Lucene)*. Its value is a
+  [Lucene query](https://lucene.apache.org/core/9_0_0/queryparser/org/apache/lucene/queryparser/classic/package-summary.html)
+  over all indexed properties of the resource, for example `glock AND 17`, `"Waffe SN-0E8EF4621D" OR 024988*`,
+  `walt*`, `mueller~`, `NOT test`. The index splits text at spaces and punctuation such as `-`: search `0E8EF*`
+  rather than `SN-0E8EF*`. An invalid expression is reported with its position.
+- **Type-ahead:** the *Find* box of relations to types with many instances searches the index: every typed word is a
+  prefix, words anywhere in the label match, and the suggestions are ranked by relevance.
+
+The index covers all graphs; the results are still limited to the chosen graph, since the found resources must have
+their type there. Without the index (other stores, or another index name) both fall back to Sparnatural's own
+behaviour. The parameter `fulltext` names another Lucene connector or switches the feature off.
+
 ### Configuration cache and *Rebuild*
 
 The generated configuration is kept in the browser for 24 hours, per user, graph and language. The header shows when
@@ -92,6 +109,7 @@ Add a tab to the integrations module of any application view and point it to the
 | `lang` | browser language | Language of labels (the Sparnatural interface itself exists in English and French). |
 | `limit` | `1000` | Maximum number of results. |
 | `links` | Explore and BKE (see below) | Link targets per result, see below. |
+| `fulltext` | `cmembaseindex` | Name of the GraphDB Lucene connector for full-text search; `off` disables it. |
 
 Set the integrations module's `order` to a negative number (for example `-10`) to make the query builder the first
 screen of the view.

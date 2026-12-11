@@ -17,6 +17,7 @@
   const hrefToIri = new Map();
   let lastQuery = '';
   let sparnatural = null;
+  let fulltextIndex = null; // GraphDB Lucene connector of the current configuration (lib/fulltext.js)
   let yasqe = null;
 
   // ---- surroundings -------------------------------------------------------------------------
@@ -235,8 +236,10 @@
       setStatus(STEP_TEXT.shapes, true);
       ({ shapes: shapeList, note } = await CS.shapes.loadShapesOrNote(exec, st.classes.map((c) => c.iri), params.lang));
     }
-    const model = CS.config.buildModel(st, shapeList, { shapes: params.mode === 'raw' ? 'off' : 'auto' });
-    const entry = { turtle: CS.config.toTurtle(model, uiLang), css: CS.config.depictionCss(model), mode: model.mode, builtAt: Date.now() };
+    const fulltext = params.fulltext && (await CS.fulltext.detect(exec, params.fulltext)) ? { index: params.fulltext } : null;
+    const model = CS.config.buildModel(st, shapeList, { shapes: params.mode === 'raw' ? 'off' : 'auto', fulltext });
+    const entry = { turtle: CS.config.toTurtle(model, uiLang), css: CS.config.depictionCss(model), mode: model.mode,
+      fulltext: fulltext ? fulltext.index : null, builtAt: Date.now() };
     if (model.mode !== 'empty' && !note) CS.cache.writeCache(safeStorage(), key, entry, entry.builtAt);
     entry.note = note; // shown, not cached: the next load tries the shapes again
     return entry;
@@ -251,7 +254,7 @@
     setStatus('Preparing…', true);
     destroyBuilder();
     const user = await currentUser();
-    const key = CS.cache.cacheKey({ version: VERSION, user, graph: params.graph, shapes: params.mode, lang: params.lang });
+    const key = CS.cache.cacheKey({ version: VERSION, user, graph: params.graph, shapes: params.mode, lang: params.lang, fulltext: params.fulltext });
     let entry;
     try {
       entry = await obtainConfig(key, rebuild);
@@ -280,6 +283,7 @@
     if (entry.note) showMessage(entry.note, false);
     console.info('[sparnatural] configuration mode:', entry.mode);
     applyDepictionCss(entry.css || '');
+    fulltextIndex = entry.fulltext || null;
     createBuilder(entry.turtle);
   }
 
@@ -322,7 +326,9 @@
     el.customization = {
       sparqlHandler: {
         executeSparql: (query, callback, errorCallback) => {
-          exec(query, { graph: params.graph })
+          const prepared = CS.fulltext.prepareWidgetQuery(query); // Lucene autocomplete: the typed text as safe prefix query
+          if (prepared === null) { callback({ head: { vars: [] }, results: { bindings: [] } }); return; }
+          exec(prepared, { graph: params.graph })
             .then((json) => callback(CS.sparql.neutralizeLiterals(json)))
             .catch((err) => { if (errorCallback) errorCallback(err); else console.error('[sparnatural] widget query failed', err); });
         },
@@ -333,6 +339,7 @@
     });
     el.addEventListener('queryUpdated', (e) => {
       try { lastQuery = el.expandSparql(e.detail.queryString); } catch (err) { lastQuery = e.detail.queryString; }
+      lastQuery = CS.fulltext.rewriteQuery(lastQuery, fulltextIndex); // "Full text" criteria: REGEX -> Lucene query
       if (yasqe) yasqe.setValue(lastQuery);
       $('open-in-editor').href = CS.links.queryEditorUrl(view, lastQuery, params.graph);
       $('result-actions').hidden = !lastQuery;
@@ -372,7 +379,8 @@
         el.enablePlayBtn(); // never leave the button spinning when a results plugin throws
       }
     }, (err) => {
-      showMessage('The search failed: ' + (err && err.message ? err.message : err), true);
+      const msg = err && err.message ? err.message : String(err);
+      showMessage(CS.fulltext.describeError(msg) || 'The search failed: ' + msg, true);
       el.enablePlayBtn();
     });
   }
