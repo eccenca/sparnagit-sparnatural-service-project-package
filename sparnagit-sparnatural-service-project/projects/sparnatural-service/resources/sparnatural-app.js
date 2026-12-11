@@ -6,7 +6,7 @@
   'use strict';
 
   const CS = window.CmemSparnatural;
-  const VERSION = 'v14.2.0-5';
+  const VERSION = 'v14.2.0-6';
   const UI_LANGS = ['en', 'fr']; // languages of Sparnatural's own interface
   const $ = (id) => document.getElementById(id);
 
@@ -17,7 +17,7 @@
   const hrefToIri = new Map();
   let lastQuery = '';
   let sparnatural = null;
-  let fulltextIndex = null; // GraphDB Lucene connector of the current configuration (lib/fulltext.js)
+  let fulltextConf = null; // { index, fields, types } of the GraphDB Lucene connector in the current configuration
   let yasqe = null;
 
   // ---- surroundings -------------------------------------------------------------------------
@@ -238,8 +238,13 @@
     }
     const fulltext = params.fulltext && (await CS.fulltext.detect(exec, params.fulltext)) ? { index: params.fulltext } : null;
     const model = CS.config.buildModel(st, shapeList, { shapes: params.mode === 'raw' ? 'off' : 'auto', fulltext });
+    if (fulltext) {
+      // field aliases for the expression assist; without them, the assist works without label:/title:/… shortcuts
+      try { fulltext.fields = CS.fulltext.parseFields(await exec(CS.fulltext.fieldsQuery(fulltext.index))); } catch (e) { fulltext.fields = {}; }
+      fulltext.types = CS.config.typesByLabel(model);
+    }
     const entry = { turtle: CS.config.toTurtle(model, uiLang), css: CS.config.depictionCss(model), mode: model.mode,
-      fulltext: fulltext ? fulltext.index : null, builtAt: Date.now() };
+      fulltext, builtAt: Date.now() };
     if (model.mode !== 'empty' && !note) CS.cache.writeCache(safeStorage(), key, entry, entry.builtAt);
     entry.note = note; // shown, not cached: the next load tries the shapes again
     return entry;
@@ -283,7 +288,7 @@
     if (entry.note) showMessage(entry.note, false);
     console.info('[sparnatural] configuration mode:', entry.mode);
     applyDepictionCss(entry.css || '');
-    fulltextIndex = entry.fulltext || null;
+    fulltextConf = entry.fulltext || null;
     createBuilder(entry.turtle);
   }
 
@@ -305,6 +310,7 @@
   }
 
   function destroyBuilder() {
+    assist.close();
     if (sparnatural) sparnatural.remove();
     sparnatural = null;
     lastQuery = '';
@@ -339,7 +345,7 @@
     });
     el.addEventListener('queryUpdated', (e) => {
       try { lastQuery = el.expandSparql(e.detail.queryString); } catch (err) { lastQuery = e.detail.queryString; }
-      lastQuery = CS.fulltext.rewriteQuery(lastQuery, fulltextIndex); // "Full text" criteria: REGEX -> Lucene query
+      if (fulltextConf) lastQuery = CS.fulltext.rewriteQuery(lastQuery, fulltextConf.index, fulltextConf.fields); // "Full text": REGEX -> Lucene
       if (yasqe) yasqe.setValue(lastQuery);
       $('open-in-editor').href = CS.links.queryEditorUrl(view, lastQuery, params.graph);
       $('result-actions').hidden = !lastQuery;
@@ -353,6 +359,199 @@
     el.addEventListener('submit', () => runQuery(el));
     $('builder').appendChild(el);
     sparnatural = el;
+  }
+
+  // ---- full-text expression assist ------------------------------------------------------------
+  // A panel under the input of "Full text (Lucene)" lines: word completion from the index, field aliases, operator
+  // chips and the live hit count (lib/fulltext.js; docs/superpowers/specs/2026-12-11-lucene-expression-assist-design.md).
+  // Workaround for the pinned markup: the line is recognised by our criterion label, its type by the label Sparnatural
+  // shows for the subject (the markup keeps no IRIs there). Check after a Sparnatural upgrade.
+  const assist = createFulltextAssist();
+
+  function createFulltextAssist() {
+    const FT = CS.fulltext;
+    const OPS = [['AND', 'AND'], ['OR', 'OR'], ['NOT', 'NOT'], ['"', '"…"'], ['(', '( )'], ['*', '*'], ['~', '~']];
+    const HINT = 'Lucene: words, AND / OR / NOT, "exact phrase", prefix*, fuzzy~, (groups), field:word';
+    const node = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n; };
+    const panel = node('div', 'cmem-sn-assist');
+    const list = node('ul', 'cmem-sn-assist-words');
+    list.id = 'cmem-sn-assist-words';
+    list.setAttribute('role', 'listbox');
+    const status = node('div', 'cmem-sn-assist-status');
+    status.setAttribute('aria-live', 'polite');
+    const chips = node('div', 'cmem-sn-assist-chips');
+    panel.append(list, status, chips);
+    panel.hidden = true;
+    panel.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus (and selection) in the input
+    document.body.appendChild(panel);
+
+    let input = null; // the full-text input the panel serves
+    let line = null; // { label, types } of its line
+    let items = [];
+    let active = -1;
+    let seq = 0;
+    let timer = null;
+
+    function lineOf(el) {
+      const grp = el.closest('.CriteriaGroup');
+      const prop = grp && grp.querySelector(':scope > .ObjectPropertyGroup [data-tippy-content]');
+      if (!fulltextConf || !prop || prop.getAttribute('data-tippy-content') !== FT.LABEL) return null;
+      const label = ((grp.querySelector(':scope > .StartClassGroup .current .label') || {}).textContent || '').trim();
+      return { label, types: (fulltextConf.types || {})[label] || [] };
+    }
+
+    function chip(text, title, onClick) {
+      const b = node('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.title = title;
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    function setValue({ value, cursor }) {
+      input.value = value;
+      input.focus();
+      input.setSelectionRange(cursor, cursor);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function renderChips() {
+      chips.replaceChildren(
+        ...OPS.map(([op, text]) => chip(text, 'Insert ' + text, () => setValue(FT.insertOperator(input.value, input.selectionStart, input.selectionEnd, op)))),
+        ...Object.keys(fulltextConf.fields || {}).map((alias) => chip(alias + ':', 'Search only in ' + alias,
+          () => setValue(FT.insertOperator(input.value, input.selectionStart, input.selectionEnd, alias + ':')))));
+    }
+
+    function renderItems() {
+      list.replaceChildren(...items.map((it, i) => {
+        const li = node('li', it.field ? 'field' : '');
+        li.id = 'cmem-sn-assist-w' + i;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', String(i === active));
+        li.textContent = it.word; // snippet text is data: text only, never HTML
+        li.addEventListener('click', () => choose(i));
+        return li;
+      }));
+      list.hidden = !items.length;
+      if (active >= 0) input.setAttribute('aria-activedescendant', 'cmem-sn-assist-w' + active);
+      else input.removeAttribute('aria-activedescendant');
+    }
+
+    function place() {
+      if (!input || !input.isConnected) { close(); return; }
+      const r = input.getBoundingClientRect();
+      panel.style.left = (r.left + window.scrollX) + 'px';
+      panel.style.top = (r.bottom + window.scrollY + 2) + 'px';
+    }
+
+    function open(el, l) {
+      if (input !== el) { input = el; items = []; active = -1; renderItems(); }
+      line = l;
+      input.setAttribute('aria-controls', list.id);
+      renderChips();
+      panel.hidden = false;
+      place();
+      schedule();
+    }
+
+    function close() {
+      clearTimeout(timer);
+      seq++;
+      panel.hidden = true;
+      if (input) input.removeAttribute('aria-activedescendant');
+      input = null;
+    }
+
+    function choose(i) {
+      const it = items[i];
+      if (!it || !input) return;
+      setValue(FT.applyWord(input.value, input.selectionStart, it.word));
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(update, 250);
+    }
+
+    async function words(ctx, conf, types) {
+      for (const q of ctx.query === ctx.fallback ? [ctx.query] : [ctx.query, ctx.fallback]) {
+        try {
+          return FT.wordsFromSnippets(await exec(FT.wordsQuery(conf.index, FT.applyAliases(q, conf.fields), types), { graph: params.graph }), ctx.prefix);
+        } catch (e) { /* the expression around the word may not parse yet: try the word alone */ }
+      }
+      return [];
+    }
+
+    async function update() {
+      if (!input || !input.isConnected) { close(); return; }
+      place();
+      const my = ++seq;
+      const conf = fulltextConf;
+      const value = input.value;
+      const pos = input.selectionStart == null ? value.length : input.selectionStart;
+      const fieldItems = FT.fieldSuggestions(FT.tokenAtCursor(value, pos), conf.fields).map((w) => ({ word: w, field: true }));
+      const ctx = FT.contextQuery(value, pos);
+      const expr = value.trim();
+      const local = FT.localSyntaxError(expr); // open phrase or group: say so at once, don't ask the server
+      // status and words update independently: the count is fast, the words may take longer
+      const count = !expr ? Promise.resolve(null) : local ? Promise.resolve({ local })
+        : exec(FT.countQuery(conf.index, FT.applyAliases(expr, conf.fields), line.types), { graph: params.graph })
+          .then((json) => ({ n: FT.parseCount(json) }), (err) => ({ err }));
+      count.then((c) => { if (my === seq) renderStatus(c, ctx && !/[*~]$/.test(value.slice(0, pos))); });
+      const found = ctx ? await words(ctx, conf, line.types) : [];
+      if (my !== seq) return; // a newer update is on its way
+      items = [...fieldItems, ...found.filter((w) => w.word.toLowerCase() !== (ctx ? ctx.prefix.toLowerCase() : ''))];
+      active = -1;
+      renderItems();
+    }
+
+    function renderStatus(c, inWord) {
+      status.classList.toggle('error', Boolean(c && (c.err || c.local)));
+      if (!c) status.textContent = HINT;
+      else if (c.local) status.textContent = c.local;
+      else if (c.err) {
+        const msg = c.err.message || String(c.err);
+        status.textContent = FT.describeError(msg) || 'The expression cannot be checked: ' + msg;
+      } else {
+        const what = line.label || 'resources';
+        const tip = inWord ? ' Pick a word below, or end it with * to search by prefix.' : '';
+        status.textContent = c.n === 0 ? `No ${what} matches.${tip}` : `${c.n.toLocaleString(params.lang)} ${what} match.`;
+      }
+    }
+
+    const builder = $('builder');
+    const fulltextInput = (t) => (t && t.matches && t.matches('.search-widget input') ? t : null);
+    builder.addEventListener('focusin', (e) => {
+      const el = fulltextInput(e.target);
+      const l = el && lineOf(el);
+      if (l) open(el, l);
+    });
+    builder.addEventListener('focusout', (e) => { if (e.target === input) close(); });
+    builder.addEventListener('input', (e) => { if (e.target === input) schedule(); });
+    builder.addEventListener('click', (e) => { if (e.target === input) schedule(); });
+    builder.addEventListener('keydown', (e) => {
+      if (e.target !== input) return;
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) {
+        e.preventDefault();
+        const n = items.length; // -1 = no word chosen: Enter and Tab keep their usual meaning
+        active = e.key === 'ArrowDown' ? (active + 1 < n ? active + 1 : -1) : (active < 0 ? n - 1 : active - 1);
+        renderItems();
+      } else if ((e.key === 'Enter' || e.key === 'Tab') && active >= 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        choose(active);
+      } else if (e.key === 'Escape') {
+        items = [];
+        active = -1;
+        renderItems();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+        schedule();
+      }
+    }, true);
+    window.addEventListener('resize', () => { if (input) place(); });
+    window.addEventListener('scroll', () => { if (input) place(); }, true);
+    return { close };
   }
 
   // Sparnatural's number widget sets min/max but no step, so browsers only accept whole numbers (e.g. not 0.95).
@@ -394,13 +593,21 @@
   tablex.config.openIriInNewWindow = true;
   tablex.config.lang = params.lang;
   tablex.config.bindingSetAdapter = CS.links.safeBindingSet; // TableX renders label bindings as HTML
-  tablex.config.uriHrefAdapter = (iri) => {
+  /** First link target (Explore by default) of a resource; remembered for the extra link chips and graph lookup. */
+  const resourceHref = (iri) => {
     const href = CS.links.expandLink(params.links[0].template, { view, graph: params.graph, resource: iri }).replace(/'/g, '%27');
     hrefToIri.set(href, iri);
     return href;
   };
+  tablex.config.uriHrefAdapter = resourceHref;
+  // Workaround for the pinned Map plugin: its popups insert IRIs, labels and values unescaped and link the plain IRI.
+  // Ours escape everything and link like the table (the chips below follow as well). Checked by test/links.test.js.
+  const mapPlugin = yasr.plugins.Map;
+  mapPlugin.createPopUpString = function (binding) {
+    return CS.links.mapPopupHtml(binding, { skipDatatypes: this.config.geoDataType || [], hrefFor: resourceHref });
+  };
 
-  // Extra link targets: chips after every resource link of the table.
+  // Extra link targets: chips after every resource link of the table and of the map popups.
   if (params.links.length > 1) {
     const decorate = () => {
       for (const a of $('yasr').querySelectorAll('a.iri')) {

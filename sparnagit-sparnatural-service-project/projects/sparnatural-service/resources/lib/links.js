@@ -75,6 +75,28 @@
     return out;
   }
 
+  /**
+   * Popup of a map result, replacing the Map plugin's createPopUpString (sparnatural-app.js): the plugin puts IRIs,
+   * labels and values into the popup HTML unescaped and links the plain IRI. Here everything is escaped, resources
+   * link to hrefFor(iri) (the first link target, Explore by default) in a new tab, geometries are left out.
+   */
+  function mapPopupHtml(binding, { skipDatatypes = [], hrefFor }) {
+    let out = '';
+    for (const [name, b] of Object.entries(binding || {})) {
+      if (!b || typeof b !== 'object' || !('value' in b) || !('type' in b || 'datatype' in b)) continue;
+      if (skipDatatypes.includes(b.datatype)) continue;
+      let html = `<strong>${escapeHtml(name)}</strong>:&nbsp;`;
+      if (b.type === 'uri' || b.type === 'x-labelled-uri') {
+        const text = b.type === 'x-labelled-uri' && b.label != null ? b.label : b.value;
+        html += ` <a class="iri" href="${escapeHtml(hrefFor(b.value))}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`;
+      } else {
+        html += ` ${escapeHtml(b.value)}`;
+      }
+      out += html + '<br />';
+    }
+    return out;
+  }
+
   /** A graph that has the resource as subject; graphs with its rdf:type first (Explore needs a graph). */
   function graphOfQuery(iri) {
     return `SELECT ?g ?typed WHERE {
@@ -92,5 +114,5 @@
     }
   }
 
-  return { DEFAULT_LINKS, parseLinks, expandLink, linkIconsHtml, escapeHtml, safeBindingSet, withFrom, queryEditorUrl, graphOfQuery, resolveGraph };
+  return { mapPopupHtml, DEFAULT_LINKS, parseLinks, expandLink, linkIconsHtml, escapeHtml, safeBindingSet, withFrom, queryEditorUrl, graphOfQuery, resolveGraph };
 });

@@ -133,7 +133,7 @@
       if (opts.fulltext) {
         // GraphDB Lucene index: autocompletes search it, and a "Full text" criterion takes Lucene expressions
         for (const p of out) if (p.widget === 'autocomplete') p.datasource = 'fulltext';
-        out.push({ path: fulltext.PATH, inverse: true, label: 'Full text (Lucene)', order: -1e6, fulltext: true,
+        out.push({ path: fulltext.PATH, inverse: true, label: fulltext.LABEL, order: -1e6, fulltext: true,
           range: { kind: 'literal', datatype: XSD + 'string' }, widget: 'search', labelRole: false });
       }
       e.properties = out.sort((a, b) => a.order - b.order);
@@ -237,5 +237,12 @@
     return out.join('\n');
   }
 
-  return { CONFIG_NS, LIST_THRESHOLD, DEFAULT_ICON, widgetFor, buildModel, toTurtle, depictionCss, displayText };
+  /** Type label as the page shows it (written by toTurtle) -> class IRIs: the expression assist finds a line's type by it. */
+  function typesByLabel(model) {
+    const out = {};
+    for (const e of model.entities || []) (out[displayText(e.label)] = out[displayText(e.label)] || []).push(e.class);
+    return out;
+  }
+
+  return { typesByLabel, CONFIG_NS, LIST_THRESHOLD, DEFAULT_ICON, widgetFor, buildModel, toTurtle, depictionCss, displayText };
 });
