@@ -6,10 +6,11 @@
   const isNode = typeof module === 'object' && module.exports;
   const sparql = isNode ? require('./sparql.js') : root.CmemSparnatural.sparql;
   const profile = isNode ? require('./profile.js') : root.CmemSparnatural.profile;
-  const api = factory(sparql, profile);
+  const probe = isNode ? require('./probe.js') : root.CmemSparnatural.probe;
+  const api = factory(sparql, profile, probe);
   if (isNode) module.exports = api;
   else (root.CmemSparnatural = root.CmemSparnatural || {}).stats = api;
-})(typeof self !== 'undefined' ? self : this, function (sparql, profile) {
+})(typeof self !== 'undefined' ? self : this, function (sparql, profile, probe) {
   'use strict';
 
   const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -88,6 +89,7 @@ SELECT ?x ?d WHERE {
     return clean.length ? clean : all;
   }
 
+  /** One entry per domain and path; datatypes most frequent first (a literal range takes the first). */
   function parseProperties(json) {
     const byKey = new Map();
     for (const r of sparql.rows(json)) {
@@ -95,14 +97,20 @@ SELECT ?x ?d WHERE {
       const key = r.c.value + ' ' + r.p.value;
       let e = byKey.get(key);
       if (!e) {
-        e = { domain: r.c.value, path: r.p.value, count: 0, objectClasses: [], datatypes: [] };
+        e = { domain: r.c.value, path: r.p.value, count: 0, objectClasses: [], datatypes: [], dtCount: new Map() };
         byKey.set(key, e);
       }
-      e.count += Number(r.n && r.n.value) || 0;
+      const n = Number(r.n && r.n.value) || 0;
+      e.count += n;
       if (r.oc && !e.objectClasses.includes(r.oc.value)) e.objectClasses.push(r.oc.value);
-      if (r.dt && !e.datatypes.includes(r.dt.value)) e.datatypes.push(r.dt.value);
+      if (r.dt) {
+        if (!e.datatypes.includes(r.dt.value)) e.datatypes.push(r.dt.value);
+        e.dtCount.set(r.dt.value, (e.dtCount.get(r.dt.value) || 0) + n);
+      }
     }
-    return [...byKey.values()].sort((a, b) => b.count - a.count);
+    return [...byKey.values()].map(({ dtCount, ...e }) => ({
+      ...e, datatypes: e.datatypes.sort((a, b) => dtCount.get(b) - dtCount.get(a) || a.localeCompare(b)),
+    })).sort((a, b) => b.count - a.count);
   }
 
   /** Picks one label per IRI: requested language, then untagged, then English. */
@@ -142,35 +150,31 @@ SELECT ?x ?d WHERE {
 
   /**
    * Statistics of `graph` (its owl:imports closure; the whole store when null).
-   * opts.listGraphs: async () => IRIs of the graphs the user can read. With it, the properties are profiled per graph
-   * of the closure and joined (profile.js): same facts, without GraphDB's per-graph cost of a multi-graph dataset.
-   * opts.focus: async (classIris) => { classes, paths } | null. Called once the classes are known; a focus restricts
-   * the properties to these classes (only their queries run) and paths (shapes mode only needs those).
+   * opts.focus: async (classIris) => config.shapesFocus(…) | null, called once the classes are known. With a focus
+   * (shapes mode), probes answer what the shapes need (probe.js) instead of profiling every property.
+   * opts.listGraphs: async () => IRIs of the graphs the user can read. With it, the full profile runs per graph of the
+   * closure and joins the parts (profile.js): same facts, without GraphDB's per-graph cost of a multi-graph dataset.
    */
   async function collectStats(exec, graph, lang, onProgress, opts = {}) {
     const step = async (name, fn) => {
       if (onProgress) onProgress(name);
       try { return await fn(); } catch (err) { throw new StatsError(name, err); }
     };
-    let plan = null;
-    const classes = await step('classes', async () => {
-      const [json, p] = await Promise.all([exec(classesQuery(), { graph }), graphPlan(exec, graph, opts.listGraphs)]);
-      plan = p;
-      return parseClasses(json);
-    });
+    const classes = parseClasses(await step('classes', () => exec(classesQuery(), { graph })));
+    const known = new Set(classes.map((c) => c.iri));
     const focus = opts.focus ? await opts.focus(classes.map((c) => c.iri)) : null;
-    const wanted = focus ? classes.filter((c) => focus.classes.includes(c.iri)) : classes;
-    const wantedSet = new Set(wanted.map((c) => c.iri));
-    const paths = focus ? [...new Set(focus.paths)] : null;
-    const pathSet = paths ? new Set(paths) : null;
-    const bindings = await step('properties', async () => {
-      if (plan) return profile.profileProperties(exec, plan, { classes: wantedSet, paths });
-      const results = await profile.runLimited(
-        wanted.flatMap((c) => propertiesQueries(c.iri).map((q) => () => exec(q, { graph }))), profile.CONCURRENCY);
-      return results.flatMap((r) => (r && r.results && r.results.bindings) || []);
+    const properties = await step('properties', async () => {
+      if (focus) return probe.probeShapes(exec, graph, focus);
+      const plan = await graphPlan(exec, graph, opts.listGraphs);
+      let bindings;
+      if (plan) bindings = await profile.profileProperties(exec, plan, { classes: known });
+      else {
+        const results = await profile.runLimited(
+          classes.flatMap((c) => propertiesQueries(c.iri).map((q) => () => exec(q, { graph }))), profile.CONCURRENCY);
+        bindings = results.flatMap((r) => (r && r.results && r.results.bindings) || []);
+      }
+      return parseProperties({ results: { bindings } }).filter((p) => known.has(p.domain));
     });
-    const properties = parseProperties({ results: { bindings } })
-      .filter((p) => wantedSet.has(p.domain) && (!pathSet || pathSet.has(p.path)));
     const iris = [...new Set([...classes.map((c) => c.iri), ...properties.map((p) => p.path)])];
     const labels = new Map();
     const classDepictions = new Map();
