@@ -20,7 +20,3 @@ done
 for extra in sparnatural-app.js sparnatural-theme-cmem.css lib vendor; do
   [ -e "$extra" ] && cp -R "$extra" dist/ && echo "Copied dist/$extra"
 done
-# the app script carries the build id too (cache key)
-if [ -f dist/sparnatural-app.js ]; then
-  sed -i.bak "s/__BUILD_ID__/$VERSION_ESCAPED/g" dist/sparnatural-app.js && rm dist/sparnatural-app.js.bak
-fi

@@ -314,3 +314,38 @@ test('typesByLabel: keys are the labels as written to the Turtle (markup neutral
   assert.notEqual(shown, 'A<b>');
   assert.deepEqual(config.typesByLabel({ entities: [{ class: 'http://x/A', label: 'A<b>' }] }), { [shown]: ['http://x/A'] });
 });
+
+test('shapesFocus: classes and paths of the applicable shapes plus label paths; null without applicable shapes', () => {
+  const shapeA = { id: 'http://s/A', targetClass: A, name: 'A', icon: null, order: 1,
+    properties: [{ path: P, inverse: false, name: 'p', order: 1, class: B, datatype: null }] };
+  const shapeX = { id: 'http://s/X', targetClass: 'http://x/X', name: 'X', icon: null, order: 2,
+    properties: [{ path: 'http://x/r', inverse: false, name: 'r', order: 1, class: null, datatype: null }] };
+  const f = config.shapesFocus([shapeA, shapeX], [A, B]);
+  assert.deepEqual(f.classes, [A]);
+  assert.deepEqual(new Set(f.paths), new Set([P, LABEL, 'http://www.w3.org/2004/02/skos/core#prefLabel']));
+  assert.equal(config.shapesFocus([shapeX], [A, B]), null);
+  assert.equal(config.shapesFocus([], [A, B]), null);
+});
+
+test('shapesFocus: statistics restricted to the focus give the same shapes-mode model (prod-inst fixtures)', () => {
+  const fx = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', n + '.json'), 'utf8'));
+  const full = stats.applyLabels({ classes: stats.parseClasses(fx('prod-inst-classes')), properties: stats.parseProperties(fx('prod-inst-properties')) }, fx('prod-inst-labels'), 'en');
+  const shapeList = shapes.parseShapes(fx('catalog-shapes-prod'), 'en');
+  const f = config.shapesFocus(shapeList, full.classes.map((c) => c.iri));
+  const focused = { ...full, properties: full.properties.filter((p) => f.classes.includes(p.domain) && f.paths.includes(p.path)) };
+  assert.ok(focused.properties.length < full.properties.length, 'the focus leaves properties out');
+  assert.deepEqual(config.buildModel(focused, shapeList, { shapes: 'auto' }), config.buildModel(full, shapeList, { shapes: 'auto' }));
+});
+
+test('shapesFocus: the hidden label property survives the focus when the shape does not list a label path', () => {
+  const st = sample();
+  st.properties.push({ domain: A, path: LABEL, count: 10, objectClasses: [], datatypes: [XSD + 'string'] });
+  st.properties.push({ domain: B, path: 'http://x/unshaped', count: 5, objectClasses: [], datatypes: [XSD + 'string'] });
+  const shapeA = { id: 'http://s/A', targetClass: A, name: 'A', icon: null, order: 1,
+    properties: [{ path: Q, inverse: false, name: 'q', order: 1, class: null, datatype: null }] };
+  const f = config.shapesFocus([shapeA], st.classes.map((c) => c.iri));
+  const focused = { ...st, properties: st.properties.filter((p) => f.classes.includes(p.domain) && f.paths.includes(p.path)) };
+  const m = config.buildModel(focused, [shapeA], { shapes: 'auto' });
+  assert.ok(m.entities[0].properties.some((p) => p.path === LABEL && p.labelRole));
+  assert.deepEqual(m, config.buildModel(st, [shapeA], { shapes: 'auto' }));
+});

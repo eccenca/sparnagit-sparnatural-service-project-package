@@ -6,7 +6,6 @@
   'use strict';
 
   const CS = window.CmemSparnatural;
-  const VERSION = '__BUILD_ID__';
   const UI_LANGS = ['en', 'fr']; // languages of Sparnatural's own interface
   const $ = (id) => document.getElementById(id);
 
@@ -225,17 +224,27 @@
     shapes: 'Reading the shapes…',
   };
 
+  /** IRIs of the graphs the user can read: the per-graph statistics only query those. */
+  async function readableGraphs() {
+    const res = await fetch('/dataplatform/graphs/list', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return (await res.json()).map((g) => g.iri);
+  }
+
   async function obtainConfig(key, rebuild) {
     if (rebuild) CS.cache.dropCache(safeStorage(), key);
     const cached = CS.cache.readCache(safeStorage(), key, Date.now());
     if (cached) return cached;
-    const st = await CS.stats.collectStats(exec, params.graph, params.lang, (step) => setStatus(STEP_TEXT[step] || step, true));
     let shapeList = [];
     let note = null;
-    if (params.mode !== 'raw') {
+    // the shapes are read once the classes are known; in shapes mode, the data is only profiled for what they use
+    const focus = params.mode === 'raw' ? null : async (classIris) => {
       setStatus(STEP_TEXT.shapes, true);
-      ({ shapes: shapeList, note } = await CS.shapes.loadShapesOrNote(exec, st.classes.map((c) => c.iri), params.lang));
-    }
+      ({ shapes: shapeList, note } = await CS.shapes.loadShapesOrNote(exec, classIris, params.lang));
+      return CS.config.shapesFocus(shapeList, classIris);
+    };
+    const st = await CS.stats.collectStats(exec, params.graph, params.lang, (step) => setStatus(STEP_TEXT[step] || step, true),
+      { listGraphs: readableGraphs, focus });
     const fulltext = params.fulltext && (await CS.fulltext.detect(exec, params.fulltext)) ? { index: params.fulltext } : null;
     const model = CS.config.buildModel(st, shapeList, { shapes: params.mode === 'raw' ? 'off' : 'auto', fulltext });
     if (fulltext) {
@@ -259,7 +268,7 @@
     setStatus('Preparing…', true);
     destroyBuilder();
     const user = await currentUser();
-    const key = CS.cache.cacheKey({ version: VERSION, user, graph: params.graph, shapes: params.mode, lang: params.lang, fulltext: params.fulltext });
+    const key = CS.cache.cacheKey({ version: CS.cache.CONFIG_VERSION, user, graph: params.graph, shapes: params.mode, lang: params.lang, fulltext: params.fulltext });
     let entry;
     try {
       entry = await obtainConfig(key, rebuild);
@@ -654,7 +663,7 @@
   $('rebuild').addEventListener('click', () => load(true));
   window.addEventListener('hashchange', () => location.reload());
 
-  CS.cache.pruneCache(safeStorage(), VERSION, Date.now());
+  CS.cache.pruneCache(safeStorage(), CS.cache.CONFIG_VERSION, Date.now());
   adoptCmemTheme();
   renderGraphArea();
   renderModeArea();

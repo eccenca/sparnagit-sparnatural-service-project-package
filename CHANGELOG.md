@@ -6,6 +6,14 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
+## [Unreleased]
+
+### Changed
+
+- faster configuration for graphs with many imports: each readable graph of the import closure is read on its own and the parts are joined, with the same result (ISI integration graph, 11 graphs: 131 s → 33 s; also for users who can read only some graphs)
+- mode *Shaped* reads the statistics of the shaped types only
+- package updates keep the configurations cached in the browser unless the way they are built changes
+
 ## [14.2.0-6] 2026-12-11
 
 ### Added

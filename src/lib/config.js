@@ -37,6 +37,21 @@
     return 'search';
   }
 
+  /**
+   * What shapes mode needs from the data: the classes of the applicable shapes (target class has instances, as in
+   * buildModel) and the paths of their property shapes plus the label paths. Null when no shape applies (statistics
+   * mode needs everything). Domains of inverse paths are target classes, too: only offered classes become ranges.
+   */
+  function shapesFocus(shapeList, classIris) {
+    const known = new Set(classIris);
+    const applicable = (shapeList || []).filter((s) => known.has(s.targetClass));
+    if (!applicable.length) return null;
+    return {
+      classes: [...new Set(applicable.map((s) => s.targetClass))],
+      paths: [...new Set([...applicable.flatMap((s) => s.properties.map((p) => p.path)), ...LABEL_PATHS])],
+    };
+  }
+
   function buildModel(st, shapeList, opts = {}) {
     const classes = st.classes || [];
     if (!classes.length) return { mode: 'empty', entities: [] };
@@ -244,5 +259,5 @@
     return out;
   }
 
-  return { typesByLabel, CONFIG_NS, LIST_THRESHOLD, DEFAULT_ICON, widgetFor, buildModel, toTurtle, depictionCss, displayText };
+  return { shapesFocus, typesByLabel, CONFIG_NS, LIST_THRESHOLD, DEFAULT_ICON, widgetFor, buildModel, toTurtle, depictionCss, displayText };
 });

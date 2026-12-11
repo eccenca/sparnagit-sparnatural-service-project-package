@@ -105,3 +105,29 @@ test('full storage: writeCache drops the other cache entries and retries once', 
   assert.equal(cache.writeCache(s, key, entry, 1000), true);
   assert.deepEqual([...s._m.keys()], [key]);
 });
+
+// The cache outlives releases: its key carries CONFIG_VERSION, not the build id. Whatever shapes a cached entry
+// (the code below) must bump it, or users keep configurations of the old code for up to MAX_AGE_MS.
+const CONFIG_CODE = ['lib/sparql.js', 'lib/profile.js', 'lib/stats.js', 'lib/shapes.js', 'lib/fulltext.js', 'lib/config.js'];
+const RECORDED = { version: 1, sha256: 'dc70f7764a1650c149360a57a43dbe63499a7153347bc5cb3a25693173badb4b' };
+
+function configCodeHash() {
+  const crypto = require('node:crypto');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const h = crypto.createHash('sha256');
+  for (const f of CONFIG_CODE) h.update(fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n'));
+  const app = fs.readFileSync(path.join(__dirname, '..', 'sparnatural-app.js'), 'utf8').replace(/\r\n/g, '\n');
+  const obtain = app.match(/\n  async function obtainConfig\([\s\S]*?\n  }\n/);
+  assert.ok(obtain, 'obtainConfig not found in sparnatural-app.js');
+  h.update(obtain[0]);
+  return h.digest('hex');
+}
+
+test('CONFIG_VERSION: bumped whenever the code that builds a cached configuration changes', () => {
+  assert.equal(typeof cache.CONFIG_VERSION, 'number');
+  assert.equal(cache.CONFIG_VERSION, RECORDED.version, 'CONFIG_VERSION changed: record the new version and hash in this test');
+  assert.equal(configCodeHash(), RECORDED.sha256,
+    `The configuration code changed (${CONFIG_CODE.join(', ')}, obtainConfig). If cached configurations of the old code `
+    + `are wrong now, bump CONFIG_VERSION in lib/cache.js; then record version and hash ${configCodeHash()} here.`);
+});

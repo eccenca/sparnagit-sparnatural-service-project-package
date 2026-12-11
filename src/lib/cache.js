@@ -10,6 +10,12 @@
   'use strict';
 
   const MAX_AGE_MS = 24 * 3600 * 1000;
+  /**
+   * Version of the code that builds a cached configuration; part of the cache key instead of the build id, so a
+   * release that does not change the configuration keeps the caches (a rebuild of a large closure takes a while).
+   * Bump it with every change that makes cached configurations wrong (test/cache.test.js watches that code).
+   */
+  const CONFIG_VERSION = 1;
 
   const PREFIX = 'cmem-sparnatural:';
 
@@ -82,5 +88,5 @@
     try { if (storage && key) storage.removeItem(key); } catch (e) { /* ignore */ }
   }
 
-  return { MAX_AGE_MS, cacheKey, readCache, writeCache, dropCache, pruneCache };
+  return { MAX_AGE_MS, CONFIG_VERSION, cacheKey, readCache, writeCache, dropCache, pruneCache };
 });

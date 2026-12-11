@@ -3,11 +3,13 @@
  * Runs in the browser (window.CmemSparnatural.stats) and in node (module.exports).
  */
 (function (root, factory) {
-  const sparql = typeof module === 'object' && module.exports ? require('./sparql.js') : root.CmemSparnatural.sparql;
-  const api = factory(sparql);
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  const isNode = typeof module === 'object' && module.exports;
+  const sparql = isNode ? require('./sparql.js') : root.CmemSparnatural.sparql;
+  const profile = isNode ? require('./profile.js') : root.CmemSparnatural.profile;
+  const api = factory(sparql, profile);
+  if (isNode) module.exports = api;
   else (root.CmemSparnatural = root.CmemSparnatural || {}).stats = api;
-})(typeof self !== 'undefined' ? self : this, function (sparql) {
+})(typeof self !== 'undefined' ? self : this, function (sparql, profile) {
   'use strict';
 
   const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -47,47 +49,8 @@
     return `SELECT ?c (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a ?c . FILTER(isIRI(?c)) } GROUP BY ?c ORDER BY DESC(?n) LIMIT ${limit}`;
   }
 
-  const RDF_TYPE_REF = '<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>';
-  const RDF_LANGSTRING_REF = '<http://www.w3.org/1999/02/22-rdf-syntax-ns#langString>';
-  /** Parallel property queries: two per class, largest classes first, at most this many at a time. */
-  const PROPERTY_CONCURRENCY = 4;
-
-  /**
-   * The properties of one class, as two queries with the same result columns (?c ?p ?oc ?dt ?n): relations with the
-   * classes of their objects, and literals with their datatypes. Split and per class, they run in parallel and about
-   * twice as fast as one query over all classes (12.9 M triples: 31 s → 16 s), with the same result.
-   */
-  function propertiesQueries(classIri) {
-    const c = sparql.iriRef(classIri);
-    return [
-      `SELECT ?c ?p ?oc (COUNT(*) AS ?n) WHERE {
-  BIND(${c} AS ?c)
-  ?s a ?c ; ?p ?o .
-  FILTER(!isLiteral(?o) && ?p != ${RDF_TYPE_REF})
-  OPTIONAL { ?o a ?oc . FILTER(isIRI(?o) && isIRI(?oc)) }
-} GROUP BY ?c ?p ?oc`,
-      `SELECT ?c ?p ?dt (COUNT(*) AS ?n) WHERE {
-  BIND(${c} AS ?c)
-  ?s a ?c ; ?p ?o .
-  FILTER(isLiteral(?o))
-  BIND(IF(lang(?o) != "", ${RDF_LANGSTRING_REF}, datatype(?o)) AS ?dt)
-} GROUP BY ?c ?p ?dt`,
-    ];
-  }
-
-  /** Runs the task functions with at most `limit` running at once; results in task order. */
-  async function runLimited(tasks, limit) {
-    const results = new Array(tasks.length);
-    let next = 0;
-    const worker = async () => {
-      while (next < tasks.length) {
-        const i = next++;
-        results[i] = await tasks[i]();
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
-    return results;
-  }
+  /** Per class, relations and literals, two queries: see profile.propertiesQueries. */
+  const propertiesQueries = (classIri, opts) => profile.propertiesQueries(classIri, opts);
 
   function labelsQuery(iris, lang) {
     const l = String(lang || 'en').toLowerCase().replace(/[^a-z-]/g, '');
@@ -165,17 +128,49 @@ SELECT ?x ?d WHERE {
     };
   }
 
-  async function collectStats(exec, graph, lang, onProgress) {
+  /**
+   * The per-graph plan for `graph`: its readable import closure with types and sizes, or null when the readable
+   * graphs are unknown (then the queries run on the closure as one dataset, as before).
+   */
+  async function graphPlan(exec, graph, listGraphs) {
+    if (!graph || !listGraphs) return null;
+    let readable;
+    try { readable = new Set(await listGraphs()); } catch (e) { return null; }
+    const closure = await profile.importClosure(exec, graph, readable);
+    return closure.length ? profile.describeGraphs(exec, closure) : null;
+  }
+
+  /**
+   * Statistics of `graph` (its owl:imports closure; the whole store when null).
+   * opts.listGraphs: async () => IRIs of the graphs the user can read. With it, the properties are profiled per graph
+   * of the closure and joined (profile.js): same facts, without GraphDB's per-graph cost of a multi-graph dataset.
+   * opts.focus: async (classIris) => { classes, paths } | null. Called once the classes are known; a focus restricts
+   * the properties to these classes (only their queries run) and paths (shapes mode only needs those).
+   */
+  async function collectStats(exec, graph, lang, onProgress, opts = {}) {
     const step = async (name, fn) => {
       if (onProgress) onProgress(name);
       try { return await fn(); } catch (err) { throw new StatsError(name, err); }
     };
-    const classes = parseClasses(await step('classes', () => exec(classesQuery(), { graph })));
-    const known = new Set(classes.map((c) => c.iri));
-    const propertyResults = await step('properties', () => runLimited(
-      classes.flatMap((c) => propertiesQueries(c.iri).map((q) => () => exec(q, { graph }))), PROPERTY_CONCURRENCY));
-    const properties = parseProperties({ results: { bindings: propertyResults.flatMap((r) => (r && r.results && r.results.bindings) || []) } })
-      .filter((p) => known.has(p.domain));
+    let plan = null;
+    const classes = await step('classes', async () => {
+      const [json, p] = await Promise.all([exec(classesQuery(), { graph }), graphPlan(exec, graph, opts.listGraphs)]);
+      plan = p;
+      return parseClasses(json);
+    });
+    const focus = opts.focus ? await opts.focus(classes.map((c) => c.iri)) : null;
+    const wanted = focus ? classes.filter((c) => focus.classes.includes(c.iri)) : classes;
+    const wantedSet = new Set(wanted.map((c) => c.iri));
+    const paths = focus ? [...new Set(focus.paths)] : null;
+    const pathSet = paths ? new Set(paths) : null;
+    const bindings = await step('properties', async () => {
+      if (plan) return profile.profileProperties(exec, plan, { classes: wantedSet, paths });
+      const results = await profile.runLimited(
+        wanted.flatMap((c) => propertiesQueries(c.iri).map((q) => () => exec(q, { graph }))), profile.CONCURRENCY);
+      return results.flatMap((r) => (r && r.results && r.results.bindings) || []);
+    });
+    const properties = parseProperties({ results: { bindings } })
+      .filter((p) => wantedSet.has(p.domain) && (!pathSet || pathSet.has(p.path)));
     const iris = [...new Set([...classes.map((c) => c.iri), ...properties.map((p) => p.path)])];
     const labels = new Map();
     const classDepictions = new Map();

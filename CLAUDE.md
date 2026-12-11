@@ -47,13 +47,22 @@ task vendor                    # re-download pinned third-party files (only to c
 `src/sparnatural-app.js` is DOM glue only; every rule lives in a tested module under `src/lib/`:
 
 1. `params.readParams()` — hash (`#graph=…`) wins over query (`?graph=…`).
-2. `cache.cacheKey()` over (build id, user IRI from `/dataplatform/userinfo`, graph, mode, lang, Lucene index) →
-   `localStorage` hit returns the cached Turtle (24 h). An unknown user yields a `null` key, so nothing is cached.
-3. `stats.collectStats()` — classes with instance counts, their properties with observed ranges, labels,
-   `foaf:depiction`; progress reported per step.
-4. `shapes.loadShapesOrNote()` — node/property shapes of the central catalog `https://vocab.eccenca.com/shacl/`
-   for exactly those classes (skipped in mode `raw`); any failure degrades to statistics plus a note.
-   Then `fulltext.detect()` asks GraphDB for the Lucene connector (`fulltext` parameter, default `cmembaseindex`).
+2. `cache.cacheKey()` over (`cache.CONFIG_VERSION`, user IRI from `/dataplatform/userinfo`, graph, mode, lang,
+   Lucene index) → `localStorage` hit returns the cached Turtle (24 h). An unknown user yields a `null` key, so nothing
+   is cached. `CONFIG_VERSION`, not the build id, so releases keep the caches: bump it when cached configurations
+   become wrong — `test/cache.test.js` hashes the code that builds them and fails until version and hash are recorded.
+3. `stats.collectStats()` — classes with exact instance counts (one query on the closure), then the `focus` callback:
+   `shapes.loadShapesOrNote()` reads the node/property shapes of the central catalog `https://vocab.eccenca.com/shacl/`
+   for those classes (skipped in mode `raw`; any failure degrades to statistics plus a note), and
+   `config.shapesFocus()` limits the property statistics to the shaped classes (shapes mode needs no more).
+4. Properties with observed ranges — `profile.js`, per graph: GraphDB looks every pattern up once per graph of a
+   multi-graph dataset, so queries over the closure cost about #graphs × a single-graph query. Instead: the readable
+   graphs (`/dataplatform/graphs/list`) of the `owl:imports` closure, per graph its types and size, per class and graph
+   the local properties, and pairwise joins for subject/object types in other graphs — all with constant
+   `GRAPH <g>` (never `FROM <g>`: CMEM expands that to the imports of g). Same facts as the merged closure; the unit
+   tests compare against a brute-force profile. Without the graph list (or for *All graphs*) the per-class queries
+   run on the dataset as before. Then labels and `foaf:depiction` on the closure, and `fulltext.detect()` asks GraphDB
+   for the Lucene connector (`fulltext` parameter, default `cmembaseindex`).
 5. `config.buildModel()` — **all-or-nothing mode decision**: one applicable node shape switches the whole graph to
    `shapes` mode (unshaped classes and properties are then hidden); otherwise `statistics` mode; no classes →
    `empty`. With the Lucene index, every type gets a *Full text* pseudo-property (`sh:inversePath luc:entities`) and
@@ -76,9 +85,8 @@ browser, with dependencies resolved the same way in both. Keep that shape when a
 
 ### Build and generated files
 
-`scripts/embed-build-metadata.sh` replaces the `__BUILD_ID__` marker in `sparnatural.html` and
-`sparnatural-app.js` with `git describe` (it is also the cache-busting `?v=` and part of the cache key), then
-copies the served files into `src/dist/`. `task build-project` wipes
+`scripts/embed-build-metadata.sh` replaces the `__BUILD_ID__` marker in `sparnatural.html` with `git describe` (the
+cache-busting `?v=` of every script and style), then copies the served files into `src/dist/`. `task build-project` wipes
 `sparnagit-sparnatural-service-project/projects/sparnatural-service/resources/` and refills it from `src/dist/`,
 and stamps the version into the `<Label>` of that project's `config.xml`.
 

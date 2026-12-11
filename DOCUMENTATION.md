@@ -101,7 +101,12 @@ behaviour. The parameter `fulltext` names another Lucene connector or switches t
 ### Configuration cache and *Rebuild*
 
 The generated configuration is kept in the browser for 24 hours, per user, graph and language. The header shows when
-it was built. Click **Rebuild** after data or shapes have changed.
+it was built. Click **Rebuild** after data or shapes have changed. A package update keeps the kept configurations
+unless it changes how they are built.
+
+Building it reads each graph of the import closure on its own and joins the parts (relations whose types live in
+different graphs included): a closure of many graphs costs about as much as its graphs together, not their number
+times the whole. Only graphs you can read take part. In mode *Shaped*, only the shaped types are read.
 
 ## Use it in your own application view
 
