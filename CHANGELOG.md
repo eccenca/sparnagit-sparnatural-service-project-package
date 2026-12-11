@@ -6,6 +6,13 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
+## [14.2.0-3] 2026-12-11
+
+### Added
+
+- incoming relations: without shapes (and in mode *Raw*) every relation found in the data is also offered in the reverse direction, marked with ⬅ (e.g. *Waffe → ⬅ sichergestellteWaffe → Sicherstellung*); with shapes, as before, only where a property shape declares `shui:inversePath true`
+
+
 ## [14.2.0-2] 2026-12-11
 
 ### Fixed

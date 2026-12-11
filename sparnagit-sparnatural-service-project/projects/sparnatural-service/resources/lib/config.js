@@ -86,6 +86,12 @@
           const range = entityRange(offeredOnly(p.objectClasses)) || literalRange(p.datatypes);
           if (range) out.push(finish({ path: p.path, inverse: false, label: propLabel(p.path), order: i + 1 }, range));
         });
+        // Incoming relations (X -p-> e), offered as "⬅ p" after the outgoing ones; same statistics, read backwards.
+        const incoming = [...new Set(props.filter((p) => p.objectClasses.includes(e.class)).map((p) => p.path))];
+        incoming.forEach((path, i) => {
+          const range = entityRange(offeredOnly(inverseDomains(e.class, path)));
+          if (range) out.push(finish({ path, inverse: true, label: '⬅ ' + propLabel(path), order: 5000 + i }, range));
+        });
       } else {
         const seen = new Set();
         e._shapeProps.forEach((sp, i) => {
