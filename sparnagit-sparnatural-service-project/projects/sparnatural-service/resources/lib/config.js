@@ -150,9 +150,10 @@
 
   /** Shape images (foaf:depiction) as icons: Sparnatural only takes CSS classes, so each gets a generated class. */
   const depictionClass = (i) => 'fa-cmem-dep-' + (i + 1); // must start with "fa": Sparnatural renders other icon values as <img src>
+  // http(s), local paths and inline images (CMEM stores icons edited in its shape editor as data:image/... IRIs)
   function safeUrl(url) {
     const u = String(url || '').trim();
-    if (!/^(https?:\/\/|\/(?!\/))/i.test(u)) return null;
+    if (!/^(https?:\/\/|\/(?!\/)|data:image\/[a-z0-9.+-]+(;[^,]*)?,)/i.test(u)) return null;
     return u.replace(/["\\{}<>\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
   }
   /** foaf:depiction is the canonical CMEM icon; volipi:iconName (Font Awesome) only without one. Sparnatural writes

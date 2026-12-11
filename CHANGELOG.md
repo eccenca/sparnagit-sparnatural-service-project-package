@@ -6,6 +6,13 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
+## [14.2.0-2] 2026-12-11
+
+### Fixed
+
+- icons given as inline images (`foaf:depiction` with a `data:image/…` IRI, as the CMEM shape editor stores them) were ignored and replaced by the default icon
+
+
 ## [14.2.0-1] 2026-12-11
 
 ### Changed
