@@ -14,9 +14,9 @@
   const PREFIX = 'cmem-sparnatural:';
 
   /** null when the user is unknown: never share cached configurations between users. */
-  function cacheKey({ version, user, graph, shapes, lang }) {
+  function cacheKey({ version, user, graph, shapes, lang, fulltext }) {
     if (!user) return null;
-    return PREFIX + JSON.stringify([version, user, graph == null ? 'store' : graph, shapes, lang]);
+    return PREFIX + JSON.stringify([version, user, graph == null ? 'store' : graph, shapes, lang, fulltext || null]);
   }
 
   function ownKeys(storage) {
@@ -61,6 +61,7 @@
     if (!storage || !key) return false;
     const value = { turtle: entry.turtle, builtAt: now, mode: entry.mode };
     if (entry.css) value.css = entry.css;
+    if (entry.fulltext) value.fulltext = entry.fulltext;
     const json = JSON.stringify(value);
     try {
       storage.setItem(key, json);

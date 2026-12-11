@@ -6,10 +6,11 @@
   const isNode = typeof module === 'object' && module.exports;
   const sparql = isNode ? require('./sparql.js') : root.CmemSparnatural.sparql;
   const stats = isNode ? require('./stats.js') : root.CmemSparnatural.stats;
-  const api = factory(sparql, stats);
+  const fulltext = isNode ? require('./fulltext.js') : root.CmemSparnatural.fulltext;
+  const api = factory(sparql, stats, fulltext);
   if (isNode) module.exports = api;
   else (root.CmemSparnatural = root.CmemSparnatural || {}).config = api;
-})(typeof self !== 'undefined' ? self : this, function (sparql, stats) {
+})(typeof self !== 'undefined' ? self : this, function (sparql, stats, fulltext) {
   'use strict';
 
   const XSD = 'http://www.w3.org/2001/XMLSchema#';
@@ -129,9 +130,15 @@
             range: { kind: 'literal', datatype: (forward(e.class, labelPath).datatypes[0]) || XSD + 'string' }, widget: null, labelRole: true });
         }
       }
+      if (opts.fulltext) {
+        // GraphDB Lucene index: autocompletes search it, and a "Full text" criterion takes Lucene expressions
+        for (const p of out) if (p.widget === 'autocomplete') p.datasource = 'fulltext';
+        out.push({ path: fulltext.PATH, inverse: true, label: 'Full text (Lucene)', order: -1e6, fulltext: true,
+          range: { kind: 'literal', datatype: XSD + 'string' }, widget: 'search', labelRole: false });
+      }
       e.properties = out.sort((a, b) => a.order - b.order);
     }
-    return { mode, entities };
+    return { mode, entities, fulltext: opts.fulltext || null };
   }
 
   /** SPARQL-variable-safe local names (Sparnatural derives variable names from them), unique per model. */
@@ -151,6 +158,7 @@
   }
   /** Property shape ids carry the path's local name (the Map results plugin finds lat/long columns by it). */
   function propertyId(used, entityId, p) {
+    if (p.fulltext) return unique(used, entityId + '_fulltext');
     return unique(used, entityId + '_' + safeName(stats.localName(p.path), 'p') + (p.inverse ? '_of' : ''));
   }
 
@@ -191,8 +199,11 @@
       '@prefix dash: <http://datashapes.org/dash#> .',
       '@prefix core: <http://data.sparna.fr/ontologies/sparnatural-config-core#> .',
       '@prefix volipi: <http://data.sparna.fr/ontologies/volipi#> .',
-      '',
     ];
+    const datasource = node('datasource_fulltext');
+    const usesFulltext = model.fulltext && model.entities.some((e) => e.properties.some((p) => p.datasource === 'fulltext'));
+    if (usesFulltext) out.push('@prefix datasources: <http://data.sparna.fr/ontologies/sparnatural-config-datasources#> .');
+    out.push('');
     model.entities.forEach((e, i) => {
       const id = ids[i];
       const propIds = e.properties.map((p) => propertyId(used, id, p));
@@ -218,9 +229,11 @@
         }
         if (p.widget) pl.push(`  dash:searchWidget ${WIDGETS[p.widget]}`);
         if (p.labelRole) pl.push('  dash:propertyRole dash:LabelRole');
+        if (p.datasource === 'fulltext' && usesFulltext) pl.push(`  datasources:datasource ${datasource}`);
         out.push(pl.join(' ;\n') + ' .', '');
       });
     });
+    if (usesFulltext) out.push(`${datasource} datasources:queryString ${sparql.stringLiteral(fulltext.autocompleteTemplate(model.fulltext.index))} .`, '');
     return out.join('\n');
   }
 

@@ -11,6 +11,7 @@
   'use strict';
 
   const DEFAULT_LIMIT = 1000;
+  const DEFAULT_FULLTEXT = 'cmembaseindex';
   const truthy = (v) => v === 'true' || v === '1';
 
   function readParams(search, hash, browserLang) {
@@ -30,6 +31,8 @@
       lang,
       limit: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_LIMIT,
       links: parsedLinks.length ? parsedLinks : links.parseLinks(links.DEFAULT_LINKS),
+      // GraphDB Lucene connector for full-text search; off (or an invalid name) disables it
+      fulltext: !p.has('fulltext') ? DEFAULT_FULLTEXT : /^[A-Za-z0-9_-]+$/.test(p.get('fulltext')) && p.get('fulltext') !== 'off' ? p.get('fulltext') : null,
     };
   }
 
