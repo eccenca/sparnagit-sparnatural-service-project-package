@@ -6,6 +6,13 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
+## [Unreleased]
+
+### Added
+
+- expression assist for *Full text (Lucene)*: word completion from the index (for the line's type, in the chosen graph), field aliases (`label:`, `prefLabel:`, `notation:`, …), a live hit count or the syntax error, and chips for `AND` / `OR` / `NOT` / quotes / parentheses / `*` / `~`
+
+
 ## [14.2.0-5] 2026-12-11
 
 ### Changed

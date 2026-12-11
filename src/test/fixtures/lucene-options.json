@@ -1,0 +1,12 @@
+{ "head": {
+    "vars": [ "v" ]
+  } ,
+  "results": {
+    "bindings": [
+      { 
+        "v": { "type": "literal" , "value": "{\"fields\":[{\"propertyChain\":[\"http://www.w3.org/2004/02/skos/core#notation\"],\"fieldName\":\"HK1S2D6HCTOGLKF3QFQ67YJ3XAWE0TInotation\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false},{\"propertyChain\":[\"http://www.w3.org/ns/shacl#name\"],\"fieldName\":\"DD0SIX6AAWWAI74XHZI0Y45O4JVMAYSname\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false},{\"propertyChain\":[\"http://www.w3.org/2004/02/skos/core#definition\"],\"fieldName\":\"IWRYEHC5IR248R9LGJ7TVXWDAIAIADLdefinition\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false},{\"propertyChain\":[\"http://www.w3.org/2000/01/rdf-schema#comment\"],\"fieldName\":\"IM7WJ3M15YKHOA441HG30H6OEUM4NDGcomment\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false},{\"propertyChain\":[\"http://www.w3.org/2000/01/rdf-schema#label\"],\"fieldName\":\"I2VNZHKCCIGLTOZQA24SKQ9IO3PJLFFlabel\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false},{\"propertyChain\":[\"http://purl.org/dc/terms/title\"],\"fieldName\":\"6O57CA6FLRBE4RMOL93ZHQ040IJRK29title\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false},{\"propertyChain\":[\"http://purl.org/dc/terms/description\"],\"fieldName\":\"4UGWFIRV84XTDORHYRPHIOZIPBPH1PCdescription\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false},{\"propertyChain\":[\"http://www.w3.org/2004/02/skos/core#prefLabel\"],\"fieldName\":\"O2PXM90PRR7BF3OCNPEPZVXLEI3H7FOprefLabel\",\"multivalued\":true,\"stored\":true,\"analyzed\":true,\"facet\":false,\"ignoreInvalidValues\":false}],\"types\":[\"$any\"]}" }
+      }
+    ]
+  }
+}
+

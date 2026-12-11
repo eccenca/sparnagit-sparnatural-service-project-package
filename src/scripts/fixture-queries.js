@@ -28,3 +28,5 @@ if (fs.existsSync(path.join(__dirname, '..', 'lib', 'shapes.js')) && fs.existsSy
   const classes = stats.parseClasses(JSON.parse(fs.readFileSync(fx('prod-inst-classes'))));
   write('catalog-shapes-prod', from(shapes.shapesQuery(classes.map((c) => c.iri)), shapes.CATALOG));
 }
+// the Lucene connector definition (field names), not graph-scoped (needs GraphDB with cmembaseindex)
+write('lucene-options', require('../lib/fulltext.js').fieldsQuery('cmembaseindex'));

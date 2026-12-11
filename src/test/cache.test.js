@@ -67,8 +67,9 @@ test('cache keeps the depiction CSS with the configuration', () => {
 
 test('cache keeps the full-text index of the configuration (the query rewrite needs it after a cached load)', () => {
   const s = memoryStorage();
-  cache.writeCache(s, 'k', { ...entry, fulltext: 'cmembaseindex' }, 1000);
-  assert.equal(cache.readCache(s, 'k', 1000).fulltext, 'cmembaseindex');
+  const fulltext = { index: 'cmembaseindex', fields: { label: 'I2label' }, types: { Waffe: ['http://x/Waffe'] } };
+  cache.writeCache(s, 'k', { ...entry, fulltext }, 1000);
+  assert.deepEqual(cache.readCache(s, 'k', 1000).fulltext, fulltext);
   cache.writeCache(s, 'k2', entry, 1000);
   assert.equal(cache.readCache(s, 'k2', 1000).fulltext, undefined);
 });

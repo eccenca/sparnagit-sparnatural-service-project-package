@@ -253,3 +253,39 @@ spar-natural .submitSection a { padding: 4px; padding-left: 6px; }
 .cmem-sn-main { padding: 4px 6px; }
 #yasqe, #yasr { margin: 0 6px 6px; }
 .cmem-sn-message { margin: 6px; padding: 6px 10px; }
+
+/* Full-text expression assist (sparnatural-app.js): floating panel under the "Full text (Lucene)" input */
+.cmem-sn-assist {
+  position: absolute;
+  z-index: 1000;
+  min-width: 300px;
+  max-width: 520px;
+  background: #ffffff;
+  border: 1px solid var(--eccgui-color-palette-extra-silver-300, #dedede);
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  font-size: 13px;
+}
+.cmem-sn-assist[hidden], .cmem-sn-assist-words[hidden] { display: none; }
+.cmem-sn-assist-words { list-style: none; margin: 0; padding: 2px 0; max-height: 40vh; overflow: auto; }
+.cmem-sn-assist-words li { padding: 3px 10px; cursor: pointer; }
+.cmem-sn-assist-words li.field { font-style: italic; }
+.cmem-sn-assist-words li:hover,
+.cmem-sn-assist-words li[aria-selected="true"] { background: var(--eccgui-color-accent-contrast, #e5f4fb); }
+.cmem-sn-assist-status {
+  padding: 4px 10px;
+  border-top: 1px solid var(--eccgui-color-palette-extra-silver-300, #dedede);
+  color: var(--eccgui-color-palette-identity-text-500, #818181);
+}
+.cmem-sn-assist-status.error { color: #b71c1c; }
+.cmem-sn-assist-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 6px; }
+.cmem-sn-assist-chips button {
+  padding: 1px 7px;
+  border: 1px solid var(--eccgui-color-palette-extra-silver-300, #dedede);
+  border-radius: 10px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cmem-sn-assist-chips button:hover { background: var(--eccgui-color-accent-contrast, #e5f4fb); }

@@ -1,6 +1,6 @@
 # Lucene expression assist for the *Full text* criterion — design
 
-Status: proposed (2026-12-11). Builds on the *Full text (Lucene)* criterion and the Lucene type-ahead
+Status: implemented (2026-12-11), see *Implementation notes* at the end. Builds on the *Full text (Lucene)* criterion and the Lucene type-ahead
 (`src/lib/fulltext.js`, commit `fd33988`).
 
 ## Goal
@@ -99,3 +99,23 @@ before sending. Unknown aliases are left alone, so Lucene reports them.
 
 Pure functions and tests: about half a day. Panel, keyboard handling and markup hook: one day. Browser checks
 and docs: half a day.
+
+## Implementation notes (2026-12-11)
+
+Built as designed, verified in the browser on `isi/graph/vbs/`: `sicherst` offers *Sicherstellung*, choosing it with ↓ and
+Enter gives "264 Sicherstellung match" (all seizures) without adding the value, `lab` offers `label:`, `label:0437af`
+offers `0437AF702C`, `label:0437*` counts 1 and the search returns that one seizure, `glock AND (` reports the error.
+Where it differs from the design above:
+
+- **Context query:** the typed word becomes a prefix term *in place* (`glock OR wal` → `glock OR wal*`), not
+  `<context> AND <token>*`, so the user's operators keep their meaning. If that does not parse yet (`2024 AND (sicher`),
+  the word alone is asked.
+- **No count per word:** the snippet sample (50 rows) only gives an order, not real counts, and exact counts would need
+  one query per word. Words are shown by frequency in the sample; the status line counts the whole expression.
+- **Local syntax check:** an open `"` or `(` is reported at once, without a query (GraphDB's message for an open
+  phrase is cryptic, and every invalid expression is an HTTP 500 in the console).
+- **Unknown aliases** are not reported by Lucene, as assumed above: an unknown field simply finds nothing (count 0).
+- **Hook:** event delegation on the builder (`focusin`, `input`, `keydown`) instead of a `MutationObserver`; the line's
+  type comes from `config.typesByLabel()`, cached with the configuration together with the field aliases.
+- **Enter:** Sparnatural's search widget takes its value only through *Add*, so Enter on a suggestion cannot submit it
+  (open check 3). Open check 1 (non-admin user) is still open.

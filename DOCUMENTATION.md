@@ -79,6 +79,16 @@ such as `rdfs:label`, `skos:prefLabel`, `skos:notation`, `rdfs:comment`, `dct:ti
   over all indexed properties of the resource, for example `glock AND 17`, `"Waffe SN-0E8EF4621D" OR 024988*`,
   `walt*`, `mueller~`, `NOT test`. The index splits text at spaces and punctuation such as `-`: search `0E8EF*`
   rather than `SN-0E8EF*`. An invalid expression is reported with its position.
+- **Expression assist:** while you type in the *Full text* box, a panel below it helps:
+  - **Words:** after two letters, words from the index that start with them, for the type of the line and in the
+    chosen graph. Pick one with the mouse, or with ↓ / ↑ and Enter (or Tab).
+  - **Fields:** `label:`, `prefLabel:`, `notation:`, `comment:`, `title:`, … restrict a word to one property, e.g.
+    `label:0437*`. Typing `lab` offers `label:`.
+  - **Hit count:** how many resources of the line's type the expression finds (the search returns the same number),
+    or what is wrong with it: an open `"` or `(`, or Lucene's own message with the position.
+  - **Chips** insert `AND`, `OR`, `NOT`, quotes and parentheses (around the selected text), `*` and `~`.
+
+  Lucene matches whole words: `sicherst` finds nothing, `sicherst*` or the suggested *Sicherstellung* does.
 - **Type-ahead:** the *Find* box of relations to types with many instances searches the index: every typed word is a
   prefix, words anywhere in the label match, and the suggestions are ranked by relevance.
 

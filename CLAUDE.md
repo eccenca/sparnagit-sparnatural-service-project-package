@@ -103,7 +103,8 @@ Never edit `src/dist/` or `projects/sparnatural-service/resources/` — both are
   [Keep a Changelog](http://keepachangelog.com/) with an `[Unreleased]` section.
 - Workarounds exist for pinned-version quirks and are commented as such: `mapquery.toV13Query()` converts
   Sparnatural 14's query JSON for the older Map plugin, a `MutationObserver` adds `step="any"` to number inputs,
-  another adds the extra link chips after `a.iri`. They depend on the pinned markup — check them after a
-  Sparnatural upgrade.
+  another adds the extra link chips after `a.iri`, and the full-text expression assist finds its lines by our
+  criterion label (`fulltext.LABEL`) and their type by the label in `.StartClassGroup`. They depend on the pinned
+  markup — check them after a Sparnatural upgrade.
 - `theme.js` copies the parent CMEM page's `--eccgui-*` tokens onto the page; every Sparnatural variable in
   `sparnatural-theme-cmem.css` must keep a hex fallback for standalone use (a test enforces this).

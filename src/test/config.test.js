@@ -300,3 +300,17 @@ test('volipi:iconName must look like CSS class names, otherwise the default icon
   assert.match(ttl, /volipi:iconName "fa-solid fa-cube"/);
   assert.match(ttl, /volipi:iconName "fa-solid fa-star"/);
 });
+
+test('typesByLabel: type label as shown by Sparnatural -> class IRIs (several when labels collide)', () => {
+  const model = { entities: [
+    { class: 'http://x/A', label: 'Waffe' }, { class: 'http://x/B', label: 'Fall' }, { class: 'http://y/A', label: 'Waffe' },
+  ] };
+  assert.deepEqual(config.typesByLabel(model), { Waffe: ['http://x/A', 'http://y/A'], Fall: ['http://x/B'] });
+  assert.deepEqual(config.typesByLabel({ entities: [] }), {});
+});
+
+test('typesByLabel: keys are the labels as written to the Turtle (markup neutralized like the page shows them)', () => {
+  const shown = config.displayText('A<b>');
+  assert.notEqual(shown, 'A<b>');
+  assert.deepEqual(config.typesByLabel({ entities: [{ class: 'http://x/A', label: 'A<b>' }] }), { [shown]: ['http://x/A'] });
+});
