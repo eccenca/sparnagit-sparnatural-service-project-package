@@ -10,6 +10,16 @@ const { makeExecutor, SparqlError } = require('../lib/sparql.js');
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', name + '.json'), 'utf8'));
 const PV = 'http://ld.company.org/prod-vocab/';
+// Serves the per-class property queries from the recorded single-query fixture: the rows of the class in the
+// query, relations (no datatype) for the resource query, the rest for the literal query.
+const propertyRows = (query) => {
+  const cls = query.match(/BIND\(<([^>]+)> AS \?c\)/)[1];
+  const literal = !/\?oc/.test(query);
+  const bindings = fixture('prod-inst-properties').results.bindings
+    .filter((b) => b.c && b.c.value === cls && Boolean(b.dt) === literal);
+  return { head: { vars: ['c', 'p', 'oc', 'dt', 'n'] }, results: { bindings } };
+};
+const isPropertyQuery = (query) => /BIND\(<[^>]+> AS \?c\)/.test(query);
 const isNoise = (iri) => stats.NOISE_NAMESPACES.some((ns) => iri.startsWith(ns));
 
 test('parseClasses: sorted by count, highest first, no noise classes', () => {
@@ -63,7 +73,7 @@ test('collectStats: runs the three queries scoped to the graph and reports progr
   const exec = async (query, opts) => {
     calls.push(opts.graph);
     if (/COUNT\(DISTINCT \?s\)/.test(query)) return fixture('prod-inst-classes');
-    if (/\?oc/.test(query)) return fixture('prod-inst-properties');
+    if (isPropertyQuery(query)) return propertyRows(query);
     return fixture('prod-inst-labels');
   };
   const s = await stats.collectStats(exec, 'http://ld.company.org/prod-inst/', 'en', (step) => steps.push(step));
@@ -74,7 +84,7 @@ test('collectStats: runs the three queries scoped to the graph and reports progr
 
 test('collectStats: a failing query rejects with StatsError naming the step', async () => {
   const exec = async (query) => {
-    if (/\?oc/.test(query)) throw new SparqlError(500, 'boom');
+    if (isPropertyQuery(query)) throw new SparqlError(500, 'boom');
     return fixture('prod-inst-classes');
   };
   await assert.rejects(stats.collectStats(exec, null, 'en'), (err) => {
@@ -112,7 +122,7 @@ test('depictionsQuery and collectStats: foaf:depiction of the classes', async ()
   const exec = async (query) => {
     if (/foaf:depiction/.test(query)) return { results: { bindings: [{ x: { type: 'uri', value: PV + 'Hardware' }, d: { type: 'uri', value: 'https://img/hw.svg' } }] } };
     if (/COUNT\(DISTINCT \?s\)/.test(query)) return fixture('prod-inst-classes');
-    if (/\?oc/.test(query)) return fixture('prod-inst-properties');
+    if (isPropertyQuery(query)) return propertyRows(query);
     return fixture('prod-inst-labels');
   };
   const s = await stats.collectStats(exec, null, 'en');
@@ -139,4 +149,45 @@ test('neutralizeLiterals: markup characters in literal values become look-alikes
   assert.equal(out.results.bindings[0].label.value, '＜img src=x onerror=alert(1)＞ ＆ ＂q＂');
   assert.equal(json.results.bindings[0].label.value, '<img src=x onerror=alert(1)> & "q"'); // input untouched
   assert.equal(neutralizeLiterals({ boolean: true }).boolean, true); // ASK results pass through
+});
+
+test('propertiesQueries: per class, one query for relations (with object types), one for literals', () => {
+  const [rel, lit] = stats.propertiesQueries('http://x/A>');
+  for (const q of [rel, lit]) {
+    assert.match(q, /BIND\(<http:\/\/x\/A\\u003E> AS \?c\)/);
+    assert.match(q, /\?s a \?c ; \?p \?o \./);
+    assert.match(q, /GROUP BY/);
+  }
+  assert.match(rel, /FILTER\(!isLiteral\(\?o\) && \?p != <http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#type>\)/);
+  assert.match(rel, /OPTIONAL \{ \?o a \?oc \. FILTER\(isIRI\(\?o\) && isIRI\(\?oc\)\) \}/);
+  assert.match(lit, /FILTER\(isLiteral\(\?o\)\)/);
+  assert.match(lit, /langString/);
+  assert.doesNotMatch(lit, /\?oc/);
+});
+
+test('collectStats: property queries per class, at most 4 at a time, same statistics as the single query', async () => {
+  let running = 0;
+  let peak = 0;
+  const propertyClasses = [];
+  const exec = async (query) => {
+    if (/COUNT\(DISTINCT \?s\)/.test(query)) return fixture('prod-inst-classes');
+    if (isPropertyQuery(query)) {
+      propertyClasses.push(query.match(/BIND\(<([^>]+)>/)[1]);
+      running++; peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 2));
+      running--;
+      return propertyRows(query);
+    }
+    return fixture('prod-inst-labels');
+  };
+  const s = await stats.collectStats(exec, null, 'en');
+  const classes = stats.parseClasses(fixture('prod-inst-classes')).map((c) => c.iri);
+  assert.equal(propertyClasses.length, 2 * classes.length);
+  assert.deepEqual([...new Set(propertyClasses)], classes); // largest classes first
+  assert.ok(peak > 1 && peak <= 4, 'peak ' + peak);
+  const known = new Set(classes);
+  const norm = (list) => list.map((p) => [p.domain, p.path, p.count, [...p.objectClasses].sort(), [...p.datatypes].sort()])
+    .sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]));
+  const single = stats.parseProperties(fixture('prod-inst-properties')).filter((p) => known.has(p.domain));
+  assert.deepEqual(norm(s.properties), norm(single));
 });
