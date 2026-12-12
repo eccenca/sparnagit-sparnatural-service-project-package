@@ -78,39 +78,79 @@ test('stripSolutionLimit removes a trailing LIMIT and OFFSET', () => {
 
 // ---- CONSTRUCT ---------------------------------------------------------------------------------
 
-test('buildConstruct keeps the prologue and runs the SELECT, without its limit, as a subquery', () => {
-  const c = store.buildConstruct(SELECT, {});
+// as the query builder writes it: the linked case is hidden in the results (not projected)
+const HIDDEN = `PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX ex: <http://ex/>
+SELECT DISTINCT ?Waffe ?Waffe_label WHERE {
+  ?Waffe rdf:type <http://ex/Waffe>;
+    rdfs:label ?Waffe_label;
+    ^<http://ex/bezugswaffe> ?Waffenbezug.
+  ?Waffenbezug rdf:type ex:Waffenbezug.
+}
+LIMIT 1000`;
+
+test('whereVariables lists every variable of the WHERE clause, hidden ones included', () => {
+  assert.deepEqual(store.whereVariables(HIDDEN), ['Waffe', 'Waffe_label', 'Waffenbezug']);
+});
+
+test('classesByVariable reads full and prefixed class IRIs of the type patterns', () => {
+  assert.deepEqual(store.classesByVariable(HIDDEN), { Waffe: ['http://ex/Waffe'], Waffenbezug: ['http://ex/Waffenbezug'] });
+  assert.deepEqual(store.classesByVariable(SELECT), { Person_1: ['http://ex/Person'], Fall_2: ['http://ex/Fall'] });
+});
+
+test('buildConstruct keeps the prologue and runs the query, without its limit, as a subquery over all its variables', () => {
+  const c = store.buildConstruct(HIDDEN, {});
   assert.ok(c.startsWith('PREFIX rdf:'));
   assert.match(c, /CONSTRUCT \{/);
-  assert.match(c, /\{\s*SELECT DISTINCT \?Person_1 \?Fall_2 \?Person_1_label WHERE/);
+  assert.match(c, /SELECT DISTINCT \?Waffe \?Waffe_label \?Waffenbezug WHERE \{/);
   assert.ok(!/LIMIT/.test(c));
+});
+
+test('buildConstruct writes every resource with the class the query selected it by, hidden ones too', () => {
+  const c = store.buildConstruct(HIDDEN, {});
+  assert.match(c, /\?r_Waffe a <http:\/\/ex\/Waffe> \./);
+  assert.match(c, /\?r_Waffenbezug a <http:\/\/ex\/Waffenbezug> \./);
+  assert.match(c, /\(IF\(isIRI\(\?Waffenbezug\), \?Waffenbezug, \?unbound_\) AS \?r_Waffenbezug\)/);
+  // the empty branch makes every row count, so the fixed triples do not depend on any other branch matching
+  assert.match(c, /\{ \}\s*UNION/);
+  // no data-dependent type export where the class is known
+  assert.ok(!/\?type_Waffe /.test(c));
+});
+
+test('buildConstruct exports the types in the data where the query names no class', () => {
+  const c = store.buildConstruct('SELECT ?x ?y WHERE { ?x <http://p> ?y }', {});
+  assert.match(c, /\?b_x a \?type_x \./);
+  assert.match(c, /\{ \?b_x a \?type_x \. \}/);
 });
 
 test('buildConstruct replaces unbound values, so an empty OPTIONAL exports nothing', () => {
   const c = store.buildConstruct(SELECT, {});
   assert.match(c, /\(COALESCE\(\?Person_1_label, <urn:x-cmem-sparnatural:unbound>\) AS \?b_Person_1_label\)/);
-  // every branch is bound through the subquery variable, none stands alone
-  assert.ok(!/\{\s*\}\s*UNION/.test(c));
 });
 
-test('buildConstruct exports types, literal properties and links between the selected resources', () => {
-  const c = store.buildConstruct(SELECT, {});
-  assert.match(c, /\?b_Person_1 a \?type_Person_1 \./);
-  assert.match(c, /\?b_Person_1 \?lit_p_Person_1 \?lit_o_Person_1 \./);
-  assert.match(c, /FILTER\(isLiteral\(\?lit_o_Person_1\)\)/);
-  assert.match(c, /\?b_Person_1 \?link_Person_1_Fall_2 \?b_Fall_2 \./);
-  assert.match(c, /\?b_Fall_2 \?link_Fall_2_Person_1 \?b_Person_1 \./);
-  assert.match(c, /\}\s*UNION \{/);
+test('buildConstruct exports literal properties and links between all exported variables', () => {
+  const c = store.buildConstruct(HIDDEN, {});
+  assert.match(c, /\?b_Waffe \?lit_p_Waffe \?lit_o_Waffe \./);
+  assert.match(c, /FILTER\(isLiteral\(\?lit_o_Waffenbezug\)\)/);
+  assert.match(c, /\?b_Waffenbezug \?link_Waffenbezug_Waffe \?b_Waffe \./);
+  assert.match(c, /\?b_Waffe \?link_Waffe_Waffenbezug \?b_Waffenbezug \./);
 });
 
-test('buildConstruct adds provenance to every typed resource when provenance and resource are given', () => {
-  const c = store.buildConstruct(SELECT, { provenance: 'http://v/ausAbfrage', resource: 'http://g/abfrage/1' });
-  assert.match(c, /\?prov_Person_1 <http:\/\/v\/ausAbfrage> <http:\/\/g\/abfrage\/1> \./);
-  assert.match(c, /\{ \?b_Fall_2 a \?type_Fall_2 \. BIND\(\?b_Fall_2 AS \?prov_Fall_2\) \}/);
-  assert.ok(!/ausAbfrage/.test(store.buildConstruct(SELECT, { provenance: 'http://v/ausAbfrage' })));
+test('buildConstruct adds provenance to every resource when provenance and resource are given', () => {
+  const c = store.buildConstruct(HIDDEN, { provenance: 'http://v/ausAbfrage', resource: 'http://g/abfrage/1' });
+  assert.match(c, /\?r_Waffe <http:\/\/v\/ausAbfrage> <http:\/\/g\/abfrage\/1> \./);
+  assert.match(c, /\?r_Waffenbezug <http:\/\/v\/ausAbfrage> <http:\/\/g\/abfrage\/1> \./);
+  assert.ok(!/ausAbfrage/.test(store.buildConstruct(HIDDEN, { provenance: 'http://v/ausAbfrage' })));
 });
 
-test('buildConstruct needs at least one projected variable', () => {
+test('buildConstruct keeps the projection of an aggregating query', () => {
+  const c = store.buildConstruct('SELECT ?a (COUNT(?b) AS ?n) WHERE { ?a a <http://ex/A> ; <http://p> ?b } GROUP BY ?a', {});
+  assert.match(c, /SELECT \?a \(COUNT\(\?b\) AS \?n\) WHERE/);
+  assert.ok(!/\?b_b\b/.test(c));
+});
+
+test('buildConstruct needs at least one variable', () => {
   assert.throws(() => store.buildConstruct('SELECT WHERE { }', {}), /variable/);
 });
 

@@ -74,31 +74,92 @@
     return String(query).replace(/\s*(?:(?:LIMIT|OFFSET)\s+\d+\s*)+$/i, '');
   }
 
+  const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
+  const AGGREGATE = /\bGROUP\s+BY\b|\(\s*(?:COUNT|SUM|AVG|MIN|MAX|SAMPLE|GROUP_CONCAT)\s*\(/i;
+
+  /** prefix -> namespace of the PREFIX declarations. */
+  function prefixes(query) {
+    const out = {};
+    for (const m of splitPrologue(query).prologue.matchAll(/PREFIX\s+([^\s:]*):\s*<([^>]*)>/gi)) out[m[1]] = m[2];
+    return out;
+  }
+
+  /** The query after its projection (from WHERE / FROM / the first brace on). */
+  function whereClause(query) {
+    const { body } = splitPrologue(query);
+    const m = body.match(/^SELECT\s+(?:DISTINCT\s+|REDUCED\s+)?[\s\S]*?\s*((?:FROM\b|WHERE\b|\{)[\s\S]*)$/i);
+    if (!m) throw new Error('Not a SELECT query');
+    return m[1];
+  }
+
+  /** Names of all variables used in the WHERE clause, in order of appearance. */
+  function whereVariables(query) {
+    return [...new Set([...whereClause(query).matchAll(/[?$]([A-Za-z0-9_]+)/g)].map((x) => x[1]))];
+  }
+
+  /**
+   * Class IRIs per variable from the type patterns of the WHERE clause (`?v rdf:type <C>`, `?v a ex:C`), as the
+   * query builder writes them: one per variable it offers as a resource.
+   */
+  function classesByVariable(query) {
+    const pre = prefixes(query);
+    const out = {};
+    const re = /[?$]([A-Za-z0-9_]+)\s+(?:a|rdf:type|<http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#type>)\s+(<[^>\s]+>|[A-Za-z][\w-]*(?:\.[\w-]+)*:[\w-]*(?:\.[\w-]+)*)/g;
+    for (const m of whereClause(query).matchAll(re)) {
+      let iri = m[2];
+      if (iri.startsWith('<')) iri = iri.slice(1, -1);
+      else {
+        const [p, local] = iri.split(':');
+        if (!(p in pre)) continue;
+        iri = pre[p] + local;
+      }
+      (out[m[1]] = out[m[1]] || []).push(iri);
+    }
+    for (const v of Object.keys(out)) out[v] = [...new Set(out[v])];
+    return out;
+  }
+
   // ---- CONSTRUCT ---------------------------------------------------------------------------------
 
   /** Stands in for a variable a row leaves unbound, so that its branches below match nothing instead of everything. */
   const UNBOUND = 'urn:x-cmem-sparnatural:unbound';
 
   /**
-   * CONSTRUCT over the result rows of the SELECT: for every projected variable its types and literal properties,
-   * the direct links between projected variables, and - with provenance and resource - `?v <provenance> <resource>`
-   * for every typed resource. Values a row leaves unbound become UNBOUND, which no branch matches: an OPTIONAL
-   * that found nothing must not export the whole store. Literal values match no branch either (no subject). The
-   * branches are UNIONed, so the cost per row is the sum of what each variable has, not the product.
+   * CONSTRUCT that exports what the SELECT finds, for a table per class downstream (e.g. PostgreSQL):
+   * - every variable of the WHERE clause, also the ones hidden in the results (a resource the query walks through is
+   *   part of the result) - unless the query aggregates, then its projection;
+   * - every resource with exactly the class the query selected it by, as a fixed triple (`?v a <C>`), independent of
+   *   how the data types it; a variable without a type pattern exports the types it has;
+   * - its literal values, the direct links between the exported variables and - with provenance and resource -
+   *   `?v <provenance> <resource>`.
+   * The SELECT runs without its result limit as a subquery. Values a row leaves unbound become UNBOUND, which no
+   * branch matches (an empty OPTIONAL must not export the whole store); literals match none either. The branches are
+   * UNIONed - the cost per row is the sum of what each variable has, not the product - and the empty branch makes
+   * every row count once, so the class and provenance triples are written for every resource found.
    */
   function buildConstruct(select, { provenance, resource } = {}) {
-    const vars = projectedVariables(select);
-    if (!vars.length) throw new Error('The query projects no variable');
+    const aggregate = AGGREGATE.test(splitPrologue(select).body);
+    const vars = aggregate ? projectedVariables(select) : whereVariables(select);
+    if (!vars.length) throw new Error('The query uses no variable');
+    const classes = classesByVariable(select);
     const { prologue, body } = splitPrologue(stripSolutionLimit(select));
+    // all variables of the WHERE clause visible to the subquery, hidden ones included
+    const inner = aggregate ? body : body.replace(/^SELECT\s+(?:DISTINCT\s+|REDUCED\s+)?[\s\S]*?\s*(?=FROM\b|WHERE\b|\{)/i, `SELECT DISTINCT ${vars.map((v) => '?' + v).join(' ')} `);
     const b = (v) => `?b_${v}`;
+    const r = (v) => `?r_${v}`;
     const withProvenance = Boolean(provenance && resource);
     const tmpl = [];
-    const branches = [];
+    const branches = ['{ }'];
     for (const v of vars) {
-      tmpl.push(`${b(v)} a ?type_${v} .`);
+      const known = classes[v] && classes[v].length === 1 ? classes[v][0] : null;
+      if (known) {
+        tmpl.push(`${r(v)} a ${sparql.iriRef(known)} .`);
+      } else {
+        tmpl.push(`${b(v)} a ?type_${v} .`);
+        branches.push(`{ ${b(v)} a ?type_${v} . }`);
+      }
+      if (withProvenance) tmpl.push(`${r(v)} ${sparql.iriRef(provenance)} ${sparql.iriRef(resource)} .`);
       tmpl.push(`${b(v)} ?lit_p_${v} ?lit_o_${v} .`);
-      if (withProvenance) tmpl.push(`?prov_${v} ${sparql.iriRef(provenance)} ${sparql.iriRef(resource)} .`);
-      branches.push(`{ ${b(v)} a ?type_${v} .${withProvenance ? ` BIND(${b(v)} AS ?prov_${v})` : ''} }`);
       branches.push(`{ ${b(v)} ?lit_p_${v} ?lit_o_${v} . FILTER(isLiteral(?lit_o_${v})) }`);
       for (const w of vars) {
         if (w === v) continue;
@@ -106,15 +167,19 @@
         branches.push(`{ ${b(v)} ?link_${v}_${w} ${b(w)} . }`);
       }
     }
-    const projection = vars.map((v) => `(COALESCE(?${v}, <${UNBOUND}>) AS ${b(v)})`).join(' ');
+    // ?b_v: the value or UNBOUND (for the branches); ?r_v: the value if it is a resource, else unbound (for the fixed
+    // class and provenance triples, which CONSTRUCT skips where a variable is unbound)
+    const projection = vars.map((v) => `(COALESCE(?${v}, <${UNBOUND}>) AS ${b(v)}) (IF(isIRI(?${v}), ?${v}, ?unbound_) AS ${r(v)})`).join('\n      ');
     return `${prologue.trim() ? prologue.trim() + '\n' : ''}CONSTRUCT {
   ${tmpl.join('\n  ')}
 }
 WHERE {
   {
-    SELECT ${projection} WHERE {
+    SELECT
+      ${projection}
+    WHERE {
       {
-        ${body.split('\n').join('\n        ')}
+        ${inner.split('\n').join('\n        ')}
       }
     }
   }
@@ -190,7 +255,7 @@ LIMIT 1`;
   }
 
   return {
-    isIri, readStoreParams, splitPrologue, projectedVariables, stripSolutionLimit, buildConstruct,
+    isIri, readStoreParams, splitPrologue, projectedVariables, whereVariables, classesByVariable, stripSolutionLimit, buildConstruct,
     fillTemplate, templateQuery, savedQuery, firstValue, mintResource, makeUpdater, UPDATE_ENDPOINT, UNBOUND,
   };
 });

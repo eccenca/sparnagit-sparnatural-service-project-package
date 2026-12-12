@@ -149,10 +149,16 @@ The template's placeholders: `{{target}}` and `{{resource}}` become `<IRI>`; `{{
 (Sparnatural's query JSON) and `{{construct}}` become escaped string literals, to which the template may append a
 language tag or datatype. An unknown placeholder stops the save.
 
-`{{construct}}` exports what the query finds: it runs the SELECT without its result limit and returns, for every
-projected variable, the types and literal values of the resources found, the direct links between them and, with
-`provenance`, `<resource> <provenance> <query>`. Values a row leaves unbound (an empty OPTIONAL) export nothing.
-Variables hidden in the query builder are not exported.
+`{{construct}}` exports what the query finds, so that every class can become a table downstream (for example in
+PostgreSQL): it runs the SELECT without its result limit and returns, for every variable of the query - also the ones
+hidden in the results, such as a resource the query only walks through -
+
+- the resource with the class the query selected it by (a variable without a class exports the types it has),
+- its literal values,
+- the direct links to the other resources of the query,
+- with `provenance`, `<resource> <provenance> <query>`.
+
+Values a row leaves unbound (an empty OPTIONAL) export nothing. A query with aggregates exports only what it projects.
 
 Set the integrations module's `order` to a negative number (for example `-10`) to make the query builder the first
 screen of the view.

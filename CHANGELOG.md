@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Added
 
-- store mode: with `store` and `target`, *Save* writes the query (name, SPARQL, query JSON and a derived CONSTRUCT that exports what the query finds) through an update template from a shape catalog, with the user's own rights; with `resource` a saved query opens again and is overwritten
+- store mode: with `store` and `target`, *Save* writes the query (name, SPARQL, query JSON and a derived CONSTRUCT that exports every resource the query finds with the class it was selected by, its literals and links) through an update template from a shape catalog, with the user's own rights; with `resource` a saved query opens again and is overwritten
 
 ## [14.2.0-8] 2026-12-11
 
