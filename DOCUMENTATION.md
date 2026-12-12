@@ -149,16 +149,19 @@ The template's placeholders: `{{target}}` and `{{resource}}` become `<IRI>`; `{{
 (Sparnatural's query JSON) and `{{construct}}` become escaped string literals, to which the template may append a
 language tag or datatype. An unknown placeholder stops the save.
 
-`{{construct}}` exports what the query finds, so that every class can become a table downstream (for example in
-PostgreSQL): it runs the SELECT without its result limit and returns, for every variable of the query - also the ones
-hidden in the results, such as a resource the query only walks through -
+`{{construct}}` exports the resources the query selects, so that every class can become a table downstream (for
+example in PostgreSQL). The query decides *which* resources; what is analysed about them comes later, so each one is
+exported with all its data. The SELECT runs without its result limit, and for every variable of the query - also the
+ones hidden in the results, such as a resource the query only walks through - the export holds:
 
-- the resource with the class the query selected it by (a variable without a class exports the types it has),
-- its literal values,
-- the direct links to the other resources of the query,
+- the resource with the class the query selected it by (a variable without a class keeps the types it has),
+- every statement about it and every statement pointing at it (its symmetric concise bounded description),
+- the class of every resource at the other end of those statements, so that no link ends in a resource without one,
 - with `provenance`, `<resource> <provenance> <query>`.
 
 Values a row leaves unbound (an empty OPTIONAL) export nothing. A query with aggregates exports only what it projects.
+**Blank nodes are not supported**: the description goes one step, which is complete only for data without blank
+nodes; a blank node is neither followed nor given a class.
 
 Set the integrations module's `order` to a negative number (for example `-10`) to make the query builder the first
 screen of the view.

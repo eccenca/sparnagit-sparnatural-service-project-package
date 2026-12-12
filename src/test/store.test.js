@@ -118,10 +118,10 @@ test('buildConstruct writes every resource with the class the query selected it 
   assert.ok(!/\?type_Waffe /.test(c));
 });
 
-test('buildConstruct exports the types in the data where the query names no class', () => {
+test('buildConstruct takes the types from the data where the query names no class', () => {
   const c = store.buildConstruct('SELECT ?x ?y WHERE { ?x <http://p> ?y }', {});
-  assert.match(c, /\?b_x a \?type_x \./);
-  assert.match(c, /\{ \?b_x a \?type_x \. \}/);
+  assert.ok(!/\?r_x a </.test(c));
+  assert.match(c, /\{ \?b_x \?out_p_x \?out_o_x \./);
 });
 
 test('buildConstruct replaces unbound values, so an empty OPTIONAL exports nothing', () => {
@@ -129,12 +129,20 @@ test('buildConstruct replaces unbound values, so an empty OPTIONAL exports nothi
   assert.match(c, /\(COALESCE\(\?Person_1_label, <urn:x-cmem-sparnatural:unbound>\) AS \?b_Person_1_label\)/);
 });
 
-test('buildConstruct exports literal properties and links between all exported variables', () => {
+test('buildConstruct exports every statement about and pointing at each resource (symmetric CBD)', () => {
   const c = store.buildConstruct(HIDDEN, {});
-  assert.match(c, /\?b_Waffe \?lit_p_Waffe \?lit_o_Waffe \./);
-  assert.match(c, /FILTER\(isLiteral\(\?lit_o_Waffenbezug\)\)/);
-  assert.match(c, /\?b_Waffenbezug \?link_Waffenbezug_Waffe \?b_Waffe \./);
-  assert.match(c, /\?b_Waffe \?link_Waffe_Waffenbezug \?b_Waffenbezug \./);
+  for (const v of ['Waffe', 'Waffenbezug']) {
+    assert.ok(c.includes(`?b_${v} ?out_p_${v} ?out_o_${v} .`), v);
+    assert.ok(c.includes(`?in_s_${v} ?in_p_${v} ?b_${v} .`), v);
+  }
+  assert.ok(!/isLiteral/.test(c));
+});
+
+test('buildConstruct gives the resources at the other end of a statement their types, not the classes', () => {
+  const c = store.buildConstruct(HIDDEN, {});
+  assert.match(c, /\?out_o_Waffe a \?out_t_Waffe \./);
+  assert.match(c, /\?in_s_Waffe a \?in_t_Waffe \./);
+  assert.match(c, /OPTIONAL \{ \?out_o_Waffe a \?out_t_Waffe \. FILTER\(\?out_p_Waffe != <http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#type>\) \}/);
 });
 
 test('buildConstruct adds provenance to every resource when provenance and resource are given', () => {

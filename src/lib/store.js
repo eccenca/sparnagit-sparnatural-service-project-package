@@ -125,17 +125,20 @@
   const UNBOUND = 'urn:x-cmem-sparnatural:unbound';
 
   /**
-   * CONSTRUCT that exports what the SELECT finds, for a table per class downstream (e.g. PostgreSQL):
-   * - every variable of the WHERE clause, also the ones hidden in the results (a resource the query walks through is
-   *   part of the result) - unless the query aggregates, then its projection;
-   * - every resource with exactly the class the query selected it by, as a fixed triple (`?v a <C>`), independent of
-   *   how the data types it; a variable without a type pattern exports the types it has;
-   * - its literal values, the direct links between the exported variables and - with provenance and resource -
-   *   `?v <provenance> <resource>`.
+   * CONSTRUCT that exports what the SELECT finds, for a table per class downstream (e.g. PostgreSQL). The query
+   * selects the resources; what is analysed about them later is not its concern, so for every variable of the WHERE
+   * clause - hidden ones included, unless the query aggregates, then its projection - it exports the resource's
+   * symmetric concise bounded description:
+   * - the class the query selected it by, as a fixed triple (`?v a <C>`), whatever the data says,
+   * - every statement about it (`?v ?p ?o`) and every statement pointing at it (`?s ?p ?v`),
+   * - the types of the resources at the other end, so that every link ends in a resource with a class,
+   * - with provenance and resource, `?v <provenance> <resource>`.
+   * Blank nodes are not supported: one step is the whole description only where the data has none, and a blank
+   * node at the other end is neither followed nor typed.
    * The SELECT runs without its result limit as a subquery. Values a row leaves unbound become UNBOUND, which no
-   * branch matches (an empty OPTIONAL must not export the whole store); literals match none either. The branches are
-   * UNIONed - the cost per row is the sum of what each variable has, not the product - and the empty branch makes
-   * every row count once, so the class and provenance triples are written for every resource found.
+   * branch matches (an empty OPTIONAL must not export the whole store). The branches are UNIONed - the cost per row
+   * is the sum of what each variable has, not the product - and the empty branch makes every row count once, so the
+   * class and provenance triples are written for every resource found.
    */
   function buildConstruct(select, { provenance, resource } = {}) {
     const aggregate = AGGREGATE.test(splitPrologue(select).body);
@@ -145,6 +148,7 @@
     const { prologue, body } = splitPrologue(stripSolutionLimit(select));
     // all variables of the WHERE clause visible to the subquery, hidden ones included
     const inner = aggregate ? body : body.replace(/^SELECT\s+(?:DISTINCT\s+|REDUCED\s+)?[\s\S]*?\s*(?=FROM\b|WHERE\b|\{)/i, `SELECT DISTINCT ${vars.map((v) => '?' + v).join(' ')} `);
+    const type = sparql.iriRef(RDF_TYPE);
     const b = (v) => `?b_${v}`;
     const r = (v) => `?r_${v}`;
     const withProvenance = Boolean(provenance && resource);
@@ -152,20 +156,13 @@
     const branches = ['{ }'];
     for (const v of vars) {
       const known = classes[v] && classes[v].length === 1 ? classes[v][0] : null;
-      if (known) {
-        tmpl.push(`${r(v)} a ${sparql.iriRef(known)} .`);
-      } else {
-        tmpl.push(`${b(v)} a ?type_${v} .`);
-        branches.push(`{ ${b(v)} a ?type_${v} . }`);
-      }
+      if (known) tmpl.push(`${r(v)} a ${sparql.iriRef(known)} .`);
       if (withProvenance) tmpl.push(`${r(v)} ${sparql.iriRef(provenance)} ${sparql.iriRef(resource)} .`);
-      tmpl.push(`${b(v)} ?lit_p_${v} ?lit_o_${v} .`);
-      branches.push(`{ ${b(v)} ?lit_p_${v} ?lit_o_${v} . FILTER(isLiteral(?lit_o_${v})) }`);
-      for (const w of vars) {
-        if (w === v) continue;
-        tmpl.push(`${b(v)} ?link_${v}_${w} ${b(w)} .`);
-        branches.push(`{ ${b(v)} ?link_${v}_${w} ${b(w)} . }`);
-      }
+      tmpl.push(`${b(v)} ?out_p_${v} ?out_o_${v} .`, `?out_o_${v} a ?out_t_${v} .`);
+      tmpl.push(`?in_s_${v} ?in_p_${v} ${b(v)} .`, `?in_s_${v} a ?in_t_${v} .`);
+      // the class an rdf:type statement points at is no resource of the result
+      branches.push(`{ ${b(v)} ?out_p_${v} ?out_o_${v} . OPTIONAL { ?out_o_${v} a ?out_t_${v} . FILTER(?out_p_${v} != ${type}) } }`);
+      branches.push(`{ ?in_s_${v} ?in_p_${v} ${b(v)} . OPTIONAL { ?in_s_${v} a ?in_t_${v} . } }`);
     }
     // ?b_v: the value or UNBOUND (for the branches); ?r_v: the value if it is a resource, else unbound (for the fixed
     // class and provenance triples, which CONSTRUCT skips where a variable is unbound)
