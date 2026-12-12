@@ -18,6 +18,11 @@
   let sparnatural = null;
   let fulltextConf = null; // { index, fields, types } of the GraphDB Lucene connector in the current configuration
   let yasqe = null;
+  // store mode (lib/store.js): save the query through an update template; off without store and target
+  const storeParams = CS.store.readStoreParams(pageParams());
+  const update = CS.store.makeUpdater(window.fetch.bind(window));
+  let lastQueryJson = null;
+  let pendingLoad = null; // saved query JSON, loaded into the builder after its init event
 
   // ---- surroundings -------------------------------------------------------------------------
 
@@ -46,6 +51,13 @@
       }
     } catch (e) { /* ignore */ }
     return null; // unknown user: the cache is not used (cache.cacheKey returns null)
+  }
+
+  /** Page parameters as URLSearchParams: hash wins over query (as in params.readParams). */
+  function pageParams() {
+    const p = new URLSearchParams(location.search.replace(/^\?/, ''));
+    for (const [k, v] of new URLSearchParams(location.hash.replace(/^#/, ''))) p.set(k, v);
+    return p;
   }
 
   // ---- header ---------------------------------------------------------------------------------
@@ -323,7 +335,9 @@
     if (sparnatural) sparnatural.remove();
     sparnatural = null;
     lastQuery = '';
+    lastQueryJson = null;
     $('result-actions').hidden = true;
+    updateSaveButton();
   }
 
   function createBuilder(turtle) {
@@ -351,6 +365,11 @@
     };
     el.addEventListener('init', (e) => {
       for (const p in yasr.plugins) if (yasr.plugins[p].notifyConfiguration) yasr.plugins[p].notifyConfiguration(e.detail.config);
+      if (pendingLoad) {
+        const q = pendingLoad;
+        pendingLoad = null;
+        try { el.loadQuery(q); } catch (err) { showMessage('Could not open the saved query: ' + (err && err.message || err), true); }
+      }
     });
     el.addEventListener('queryUpdated', (e) => {
       try { lastQuery = el.expandSparql(e.detail.queryString); } catch (err) { lastQuery = e.detail.queryString; }
@@ -358,16 +377,75 @@
       if (yasqe) yasqe.setValue(lastQuery);
       $('open-in-editor').href = CS.links.queryEditorUrl(view, lastQuery, params.graph);
       $('result-actions').hidden = !lastQuery;
+      lastQueryJson = e.detail.queryJson || null;
+      updateSaveButton();
       for (const p in yasr.plugins) {
         if (!yasr.plugins[p].notifyQuery) continue;
         // the Map plugin still reads Sparnatural's older query JSON
         yasr.plugins[p].notifyQuery(p === 'Map' ? CS.mapquery.toV13Query(e.detail.queryJson) : e.detail.queryJson);
       }
     });
-    el.addEventListener('reset', () => { lastQuery = ''; $('result-actions').hidden = true; if (yasqe) yasqe.setValue(''); });
+    el.addEventListener('reset', () => { lastQuery = ''; lastQueryJson = null; $('result-actions').hidden = true; if (yasqe) yasqe.setValue(''); updateSaveButton(); });
     el.addEventListener('submit', () => runQuery(el));
     $('builder').appendChild(el);
     sparnatural = el;
+  }
+
+  // ---- store mode -----------------------------------------------------------------------------
+  // Generic: the page fills the update template's {{target}} {{resource}} {{label}} {{select}} {{json}} {{construct}}
+  // and runs it with the user's own session; what it writes is the template's business (lib/store.js).
+
+  async function initStore() {
+    if (!storeParams) return;
+    $('store-area').hidden = false;
+    $('store-save').addEventListener('click', saveQuery);
+    $('store-label').addEventListener('input', updateSaveButton);
+    if (storeParams.resource) {
+      try {
+        const r = await exec(CS.store.savedQuery(storeParams));
+        const label = CS.store.firstValue(r, 'label');
+        const json = CS.store.firstValue(r, 'json');
+        if (label) $('store-label').value = label;
+        if (json) pendingLoad = JSON.parse(json);
+      } catch (err) {
+        showMessage('Could not read the saved query: ' + (err && err.message || err), true);
+      }
+    }
+    updateSaveButton();
+  }
+
+  function updateSaveButton() {
+    if (!storeParams) return;
+    $('store-save').disabled = !lastQuery || !$('store-label').value.trim();
+  }
+
+  async function saveQuery() {
+    $('store-save').disabled = true;
+    showMessage('');
+    try {
+      const found = await exec(CS.store.templateQuery(storeParams.store));
+      const template = CS.store.firstValue(found, 'text');
+      if (!template) throw new Error('no update template ' + storeParams.store + ' in a shape catalog you can read');
+      const resource = storeParams.resource || CS.store.mintResource(storeParams.mint, crypto.randomUUID());
+      const construct = CS.store.buildConstruct(lastQuery, { provenance: storeParams.provenance, resource });
+      await update(CS.store.fillTemplate(template, {
+        target: storeParams.target,
+        resource,
+        label: $('store-label').value.trim(),
+        select: lastQuery,
+        json: JSON.stringify(lastQueryJson || {}),
+        construct,
+      }));
+      setStatus('Saved ' + new Date().toLocaleTimeString(params.lang), false);
+      if (storeParams.reload) {
+        try { window.top.location.reload(); return; } catch (e) { /* other origin: stay */ }
+      }
+      if (!storeParams.resource) setHashParams({ resource }); // further saves overwrite this query
+    } catch (err) {
+      showMessage('Saving failed: ' + (err && err.message || err), true);
+    } finally {
+      updateSaveButton();
+    }
   }
 
   // ---- full-text expression assist ------------------------------------------------------------
@@ -667,5 +745,5 @@
   adoptCmemTheme();
   renderGraphArea();
   renderModeArea();
-  load(false);
+  initStore().then(() => load(false));
 })();

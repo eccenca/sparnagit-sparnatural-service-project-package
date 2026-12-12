@@ -16,6 +16,10 @@
     <span id="mode-area"></span>
     <span class="cmem-sn-spacer"></span>
     <span id="status" class="cmem-sn-status" role="status" aria-live="polite"></span>
+    <span id="store-area" class="cmem-sn-store" hidden>
+      <input type="text" id="store-label" placeholder="Name of the query" aria-label="Name of the query">
+      <button type="button" id="store-save" title="Save the query (SPARQL, query JSON and the derived CONSTRUCT)" disabled>Save</button>
+    </span>
     <button type="button" id="rebuild" title="Read the graph again and rebuild the query builder">Rebuild</button>
   </header>
   <div id="message" hidden></div>
@@ -42,6 +46,7 @@
   <script src="lib/graphs.js?v=__BUILD_ID__"></script>
   <script src="lib/mapquery.js?v=__BUILD_ID__"></script>
   <script src="lib/theme.js?v=__BUILD_ID__"></script>
+  <script src="lib/store.js?v=__BUILD_ID__"></script>
   <script src="sparnatural-app.js?v=__BUILD_ID__"></script>
 </body>
 </html>

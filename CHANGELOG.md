@@ -6,6 +6,12 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
+## [Unreleased]
+
+### Added
+
+- store mode: with `store` and `target`, *Save* writes the query (name, SPARQL, query JSON and a derived CONSTRUCT that exports what the query finds) through an update template from a shape catalog, with the user's own rights; with `resource` a saved query opens again and is overwritten
+
 ## [14.2.0-8] 2026-12-11
 
 ### Changed

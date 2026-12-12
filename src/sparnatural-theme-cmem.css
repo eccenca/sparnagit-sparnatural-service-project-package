@@ -74,6 +74,17 @@ html, body {
 }
 .cmem-sn-header button:hover { background: var(--eccgui-color-accent-contrast, #e5f4fb); }
 .cmem-sn-header button:disabled { opacity: 0.39; cursor: default; }
+/* store mode: name of the query and Save */
+.cmem-sn-store { display: flex; align-items: center; gap: 6px; }
+.cmem-sn-store[hidden] { display: none; }
+.cmem-sn-store input {
+  width: 18em;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--eccgui-color-palette-extra-silver-900, #a8a8a8);
+  border-radius: 16px;
+  font: inherit;
+}
 
 
 .cmem-sn-message {

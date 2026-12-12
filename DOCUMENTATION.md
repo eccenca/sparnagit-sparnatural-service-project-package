@@ -129,6 +129,31 @@ Add a tab to the integrations module of any application view and point it to the
 | `links` | Explore and BKE (see below) | Link targets per result, see below. |
 | `fulltext` | `cmembaseindex` | Name of the GraphDB Lucene connector for full-text search; `off` disables it. |
 
+### Save queries into the knowledge graph (store mode)
+
+With `store` and `target`, a field for the name of the query and a **Save** button appear in the header. *Save* fills
+an update template with the query and runs it with your own rights. What gets written where is entirely up to the
+template, so an application can keep queries in its own model:
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `store` | none | IRI of a `shui:SparqlUpdate` whose `shui:queryText` is the template. Only templates in a graph typed `shui:ShapeCatalog` are used. |
+| `target` | none | IRI handed to the template as `{{target}}`, usually the graph to write into. |
+| `resource` | none | IRI of a saved query: *Save* overwrites it, and the page opens it again (name and query). Without it, *Save* mints a new IRI. |
+| `mint` | `{target}query/` | Prefix of new query IRIs; a UUID is appended. |
+| `json` | none | Property under which the template stores `{{json}}`; needed to open a saved query again. |
+| `provenance` | none | Property that links every exported resource to the query in `{{construct}}`. |
+| `reload` | `false` | `true`: reload the surrounding page after saving, so that it shows what was written. |
+
+The template's placeholders: `{{target}}` and `{{resource}}` become `<IRI>`; `{{label}}`, `{{select}}`, `{{json}}`
+(Sparnatural's query JSON) and `{{construct}}` become escaped string literals, to which the template may append a
+language tag or datatype. An unknown placeholder stops the save.
+
+`{{construct}}` exports what the query finds: it runs the SELECT without its result limit and returns, for every
+projected variable, the types and literal values of the resources found, the direct links between them and, with
+`provenance`, `<resource> <provenance> <query>`. Values a row leaves unbound (an empty OPTIONAL) export nothing.
+Variables hidden in the query builder are not exported.
+
 Set the integrations module's `order` to a negative number (for example `-10`) to make the query builder the first
 screen of the view.
 
