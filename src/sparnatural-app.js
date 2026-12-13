@@ -18,9 +18,9 @@
   let sparnatural = null;
   let fulltextConf = null; // { index, fields, types } of the GraphDB Lucene connector in the current configuration
   let yasqe = null;
-  // store mode (lib/store.js): save the query through an update template; off without store and target
+  // store mode (lib/store.js): save the query as a resource described by a node shape; off without store and target
   const storeParams = CS.store.readStoreParams(pageParams());
-  const update = CS.store.makeUpdater(window.fetch.bind(window));
+  const save = CS.store.makeSaver(window.fetch.bind(window));
   let lastQueryJson = null;
   let pendingLoad = null; // saved query JSON, loaded into the builder after its init event
 
@@ -392,8 +392,13 @@
   }
 
   // ---- store mode -----------------------------------------------------------------------------
-  // Generic: the page fills the update template's {{target}} {{resource}} {{label}} {{select}} {{json}} {{construct}}
-  // and runs it with the user's own session; what it writes is the template's business (lib/store.js).
+  // The query is a resource of the knowledge graph, described by the node shape `store`. It is saved through the
+  // resource API of Explore with the user's own session, so the change is validated and versioned (lib/store.js).
+  let savedValues = {}; // what the graph held when the query was opened or last saved
+
+  async function readSaved() {
+    return CS.store.savedValues(await exec(CS.store.savedQuery(storeParams, storeParams.resource)));
+  }
 
   async function initStore() {
     if (!storeParams) return;
@@ -402,9 +407,9 @@
     $('store-label').addEventListener('input', updateSaveButton);
     if (storeParams.resource) {
       try {
-        const r = await exec(CS.store.savedQuery(storeParams));
-        const label = CS.store.firstValue(r, 'label');
-        const json = CS.store.firstValue(r, 'json');
+        savedValues = await readSaved();
+        const label = CS.store.textOf(savedValues, 'http://www.w3.org/2000/01/rdf-schema#label');
+        const json = CS.store.textOf(savedValues, storeParams.json);
         if (label) $('store-label').value = label;
         if (json) pendingLoad = JSON.parse(json);
       } catch (err) {
@@ -423,19 +428,30 @@
     $('store-save').disabled = true;
     showMessage('');
     try {
-      const found = await exec(CS.store.templateQuery(storeParams.store));
-      const template = CS.store.firstValue(found, 'text');
-      if (!template) throw new Error('no update template ' + storeParams.store + ' in a shape catalog you can read');
       const resource = storeParams.resource || CS.store.mintResource(storeParams.mint, crypto.randomUUID());
-      const construct = CS.store.buildConstruct(lastQuery, { provenance: storeParams.provenance, reference: storeParams.reference, resource });
-      await update(CS.store.fillTemplate(template, {
-        target: storeParams.target,
-        resource,
+      const values = {
         label: $('store-label').value.trim(),
         select: lastQuery,
         json: JSON.stringify(lastQueryJson || {}),
-        construct,
-      }));
+        construct: CS.store.buildConstruct(lastQuery, { provenance: storeParams.provenance, reference: storeParams.reference, resource }),
+      };
+      let changes;
+      if (storeParams.resource) {
+        const current = await readSaved();
+        if (!CS.store.sameValues(savedValues, current)) {
+          savedValues = current; // the next Save replaces what is there now
+          showMessage('This query was changed since you opened it. Save again to overwrite that change, or reload the page to see it.', true);
+          return;
+        }
+        changes = CS.store.updateChanges(storeParams, resource, values, current);
+      } else {
+        const classIri = CS.store.firstValue(await exec(CS.store.classQuery(storeParams.store)), 'class');
+        if (!classIri) throw new Error('no node shape ' + storeParams.store + ' with a target class in a shape catalog you can read');
+        changes = CS.store.createChanges(storeParams, resource, classIri, values);
+      }
+      if (!changes.length) { setStatus('Nothing to save', false); return; }
+      await save(storeParams.target, changes);
+      if (storeParams.resource) savedValues = await readSaved();
       setStatus('Saved ' + new Date().toLocaleTimeString(params.lang), false);
       if (storeParams.reload) {
         try { window.top.location.reload(); return; } catch (e) { /* other origin: stay */ }

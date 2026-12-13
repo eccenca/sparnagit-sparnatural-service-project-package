@@ -17,16 +17,16 @@ LIMIT 1000`;
 
 test('store parameters are off without store and target', () => {
   assert.equal(store.readStoreParams(new URLSearchParams('')), null);
-  assert.equal(store.readStoreParams(new URLSearchParams('store=http://t/upd')), null);
+  assert.equal(store.readStoreParams(new URLSearchParams('store=http://s/Query')), null);
 });
 
 test('store parameters are read and validated', () => {
-  const p = store.readStoreParams(new URLSearchParams('store=http://t/upd&target=http://g/&resource=http://g/q/1&json=http://v/json&provenance=http://v/aus&mint=http://g/abfrage/&reload=true'));
-  assert.deepEqual(p, { store: 'http://t/upd', target: 'http://g/', resource: 'http://g/q/1', json: 'http://v/json', provenance: 'http://v/aus', reference: [], mint: 'http://g/abfrage/', reload: true });
+  const p = store.readStoreParams(new URLSearchParams('store=http://s/Query&target=http://g/&resource=http://g/q/1&select=http://v/select&json=http://v/json&construct=http://v/construct&link=http://v/query&provenance=http://v/aus&mint=http://g/abfrage/&reload=true'));
+  assert.deepEqual(p, { store: 'http://s/Query', target: 'http://g/', resource: 'http://g/q/1', select: 'http://v/select', json: 'http://v/json', construct: 'http://v/construct', link: 'http://v/query', provenance: 'http://v/aus', reference: [], mint: 'http://g/abfrage/', reload: true });
 });
 
 test('mint defaults to {target}query/ and reload to false', () => {
-  const p = store.readStoreParams(new URLSearchParams('store=http://t/upd&target=http://g/'));
+  const p = store.readStoreParams(new URLSearchParams('store=http://s/Query&target=http://g/'));
   assert.equal(p.mint, 'http://g/query/');
   assert.equal(p.reload, false);
   assert.equal(p.resource, null);
@@ -34,14 +34,14 @@ test('mint defaults to {target}query/ and reload to false', () => {
 
 test('invalid IRIs switch store mode off or drop the optional parameter', () => {
   assert.equal(store.readStoreParams(new URLSearchParams('store=javascript:alert(1)&target=http://g/')), null);
-  assert.equal(store.readStoreParams(new URLSearchParams('store=http://t/upd&target=http://g/> }')), null);
-  const p = store.readStoreParams(new URLSearchParams('store=http://t/upd&target=http://g/&resource=urn:x y&provenance=nope'));
+  assert.equal(store.readStoreParams(new URLSearchParams('store=http://s/Query&target=http://g/> }')), null);
+  const p = store.readStoreParams(new URLSearchParams('store=http://s/Query&target=http://g/&resource=urn:x y&provenance=nope'));
   assert.equal(p.resource, null);
   assert.equal(p.provenance, null);
 });
 
 test('reference is a whitespace-separated list of class IRIs, invalid ones dropped', () => {
-  const p = store.readStoreParams(new URLSearchParams({ store: 'http://t/upd', target: 'http://g/', reference: 'http://ex/Gemeinde  nope http://ex/Kreis' }));
+  const p = store.readStoreParams(new URLSearchParams({ store: 'http://s/Query', target: 'http://g/', reference: 'http://ex/Gemeinde  nope http://ex/Kreis' }));
   assert.deepEqual(p.reference, ['http://ex/Gemeinde', 'http://ex/Kreis']);
 });
 
@@ -177,28 +177,21 @@ test('buildConstruct needs at least one variable', () => {
   assert.throws(() => store.buildConstruct('SELECT WHERE { }', {}), /variable/);
 });
 
-// ---- template ----------------------------------------------------------------------------------
+// ---- saved query -------------------------------------------------------------------------------
 
-test('fillTemplate inserts IRIs as <...> and values as escaped literals', () => {
-  const out = store.fillTemplate('INSERT DATA { GRAPH {{target}} { {{resource}} <http://l> {{label}}@de ; <http://s> {{select}} } }', {
-    target: 'http://g/', resource: 'http://g/q/1', label: 'Say "hi"\nnow', select: 'SELECT ?a WHERE { ?a ?b """x""" }',
-  });
-  assert.equal(out, 'INSERT DATA { GRAPH <http://g/> { <http://g/q/1> <http://l> "Say \\"hi\\"\\nnow"@de ; <http://s> "SELECT ?a WHERE { ?a ?b \\"\\"\\"x\\"\\"\\" }" } }');
-});
+const XSD_STRING = 'http://www.w3.org/2001/XMLSchema#string';
+const LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
+const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
+const PARAMS = { store: 'http://s/Query', target: 'http://g/', select: 'http://v/select', json: 'http://v/json', construct: 'http://v/construct', link: 'http://v/query' };
+const text = (value) => ({ termType: 'LITERAL', literal: { value, datatype: XSD_STRING } });
+const iri = (resource) => ({ termType: 'RESOURCE', resource });
+const bindings = (...pairs) => ({ results: { bindings: pairs.map(([p, o]) => ({ p: { type: 'uri', value: p }, o })) } });
 
-test('fillTemplate rejects a placeholder it has no value for', () => {
-  assert.throws(() => store.fillTemplate('INSERT DATA { {{target}} <http://p> {{unknown}} }', { target: 'http://g/' }), /unknown/);
-});
-
-test('fillTemplate rejects an IRI value that is not an IRI', () => {
-  assert.throws(() => store.fillTemplate('{{target}}', { target: 'http://g/> } ; DROP ALL ; #' }), /IRI/);
-});
-
-test('templateQuery only accepts update templates from shape catalogs', () => {
-  const q = store.templateQuery('http://t/upd');
+test('classQuery reads the target class of a node shape, only from shape catalogs', () => {
+  const q = store.classQuery('http://s/Query');
   assert.match(q, /GRAPH \?catalog/);
   assert.match(q, /\?catalog a <https:\/\/vocab\.eccenca\.com\/shui\/ShapeCatalog>/);
-  assert.match(q, /<http:\/\/t\/upd> a <https:\/\/vocab\.eccenca\.com\/shui\/SparqlUpdate> ;\s*<https:\/\/vocab\.eccenca\.com\/shui\/queryText> \?text/);
+  assert.match(q, /<http:\/\/s\/Query> a <http:\/\/www\.w3\.org\/ns\/shacl#NodeShape> ;\s*<http:\/\/www\.w3\.org\/ns\/shacl#targetClass> \?class/);
 });
 
 test('firstValue reads one binding or null', () => {
@@ -206,14 +199,110 @@ test('firstValue reads one binding or null', () => {
   assert.equal(store.firstValue({ results: { bindings: [] } }, 'text'), null);
 });
 
-test('savedQuery reads the stored JSON and label of the resource in the target graph', () => {
-  const q = store.savedQuery({ target: 'http://g/', resource: 'http://g/q/1', json: 'http://v/json' });
-  assert.match(q, /GRAPH <http:\/\/g\/> \{/);
-  assert.match(q, /OPTIONAL \{ <http:\/\/g\/q\/1> <http:\/\/v\/json> \?json \. \}/);
-  assert.match(q, /OPTIONAL \{ <http:\/\/g\/q\/1> <http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label> \?label \. \}/);
-  assert.equal(store.savedQuery({ target: 'http://g/', resource: 'http://g/q/1', json: null }).includes('?json .'), false);
+test('savedQuery reads the label and the configured properties of the resource in the target graph', () => {
+  const q = store.savedQuery({ ...PARAMS, construct: null }, 'http://g/q/1');
+  assert.match(q, /GRAPH <http:\/\/g\/> \{\s*<http:\/\/g\/q\/1> \?p \?o/);
+  assert.match(q, /VALUES \?p \{ <http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label> <http:\/\/v\/select> <http:\/\/v\/json> \}/);
+});
+
+test('savedValues groups the values by property and keeps datatype and language', () => {
+  const v = store.savedValues(bindings(
+    [LABEL, { type: 'literal', value: 'A', 'xml:lang': 'de' }],
+    ['http://v/select', { type: 'literal', value: 'S' }],
+    ['http://v/json', { type: 'literal', value: '{}', datatype: 'http://d/json' }]));
+  assert.deepEqual(v, {
+    [LABEL]: [{ termType: 'LITERAL', literal: { value: 'A', lang: 'de', datatype: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString' } }],
+    'http://v/select': [text('S')],
+    'http://v/json': [{ termType: 'LITERAL', literal: { value: '{}', datatype: 'http://d/json' } }],
+  });
+});
+
+test('textOf reads the first value of a property or null', () => {
+  assert.equal(store.textOf({ [LABEL]: [text('A')] }, LABEL), 'A');
+  assert.equal(store.textOf({}, LABEL), null);
+  assert.equal(store.textOf({ [LABEL]: [text('A')] }, null), null);
+});
+
+test('sameValues ignores the order of values and properties', () => {
+  assert.ok(store.sameValues({ a: [text('1'), text('2')], b: [text('3')] }, { b: [text('3')], a: [text('2'), text('1')] }));
+  assert.ok(!store.sameValues({ a: [text('1')] }, { a: [text('2')] }));
+  assert.ok(!store.sameValues({ a: [text('1')] }, {}));
+});
+
+// ---- change set --------------------------------------------------------------------------------
+
+const QUERY = { label: 'L', select: 'S', json: 'J', construct: 'C' };
+
+test('createChanges creates the query under the given IRI, so that the CONSTRUCT can name it', () => {
+  const [query] = store.createChanges(PARAMS, 'http://g/q/1', 'http://v/Query', QUERY);
+  assert.equal(query.resource, 'http://g/q/1');
+  assert.equal(query.newResource, false); // true: the server would mint another IRI
+  assert.deepEqual(query.nodeShapeIris, ['http://s/Query']);
+  assert.deepEqual(query.valueChanges, [
+    { propertyIri: TYPE, inserts: [iri('http://v/Query')] },
+    { propertyIri: LABEL, inserts: [text('L')] },
+    { propertyIri: 'http://v/select', inserts: [text('S')] },
+    { propertyIri: 'http://v/json', inserts: [text('J')] },
+    { propertyIri: 'http://v/construct', inserts: [text('C')] },
+  ]);
+});
+
+test('createChanges links the new query from the target', () => {
+  const changes = store.createChanges(PARAMS, 'http://g/q/1', 'http://v/Query', QUERY);
+  assert.deepEqual(changes[1], { resource: 'http://g/', newResource: false, nodeShapeIris: [], valueChanges: [{ propertyIri: 'http://v/query', inserts: [iri('http://g/q/1')] }] });
+});
+
+test('createChanges writes no link and no value without a property for it', () => {
+  const changes = store.createChanges({ ...PARAMS, link: null, json: null }, 'http://g/q/1', 'http://v/Query', QUERY);
+  assert.equal(changes.length, 1);
+  assert.ok(!JSON.stringify(changes).includes('"J"'));
+});
+
+test('updateChanges replaces only the values that differ', () => {
+  const saved = { [LABEL]: [text('L')], 'http://v/select': [text('old')], 'http://v/json': [text('J')], 'http://v/construct': [text('C')] };
+  assert.deepEqual(store.updateChanges(PARAMS, 'http://g/q/1', QUERY, saved), [{
+    resource: 'http://g/q/1', newResource: false, nodeShapeIris: ['http://s/Query'],
+    valueChanges: [{ propertyIri: 'http://v/select', inserts: [text('S')], deletes: [text('old')], deleteGraphIri: 'http://g/' }],
+  }]);
+});
+
+test('updateChanges inserts a value the query does not have yet', () => {
+  const saved = { [LABEL]: [text('L')], 'http://v/select': [text('S')], 'http://v/json': [text('J')] };
+  assert.deepEqual(store.updateChanges(PARAMS, 'http://g/q/1', QUERY, saved)[0].valueChanges, [{ propertyIri: 'http://v/construct', inserts: [text('C')] }]);
+});
+
+test('updateChanges is empty when nothing differs', () => {
+  const saved = { [LABEL]: [text('L')], 'http://v/select': [text('S')], 'http://v/json': [text('J')], 'http://v/construct': [text('C')] };
+  assert.deepEqual(store.updateChanges(PARAMS, 'http://g/q/1', QUERY, saved), []);
 });
 
 test('mintResource appends a uuid to the prefix', () => {
   assert.equal(store.mintResource('http://g/abfrage/', '0a1b'), 'http://g/abfrage/0a1b');
+});
+
+// ---- resource API ------------------------------------------------------------------------------
+
+test('makeSaver puts the change set to the resource API with the session of the user', async () => {
+  const calls = [];
+  const save = store.makeSaver(async (url, init) => { calls.push([url, init]); return new Response('{"insertedCount":1}', { status: 200 }); });
+  await save('http://g/', [{ resource: 'http://g/q/1' }]);
+  const [url, init] = calls[0];
+  const u = new URL(url, 'http://host');
+  assert.equal(u.pathname, '/dataplatform/api/explore/resource');
+  assert.equal(u.searchParams.get('contextGraph'), 'http://g/');
+  assert.equal(u.searchParams.get('shapeGraph'), 'https://vocab.eccenca.com/shacl/');
+  assert.equal(init.method, 'PUT');
+  assert.equal(init.credentials, 'same-origin');
+  assert.equal(init.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(init.body), { changes: [{ resource: 'http://g/q/1' }] });
+});
+
+test('makeSaver reports the detail of a rejected change', async () => {
+  const save = store.makeSaver(async () => new Response('{"title":"Bad Request","detail":"maxCount[1]: Invalid cardinality"}', { status: 400 }));
+  await assert.rejects(save('http://g/', []), (err) => err.status === 400 && /maxCount\[1\]: Invalid cardinality/.test(err.message) && !/Bad Request/.test(err.message));
+});
+
+test('makeSaver reports a failure that is not JSON', async () => {
+  const save = store.makeSaver(async () => new Response('<html>gateway</html>', { status: 502 }));
+  await assert.rejects(save('http://g/', []), /HTTP 502.*gateway/);
 });

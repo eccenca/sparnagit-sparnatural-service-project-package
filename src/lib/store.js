@@ -1,12 +1,15 @@
 /*
- * Store mode: save the built query into the knowledge graph through an update template, and derive a CONSTRUCT
- * that exports what the query found. Generic - the page knows nothing about what the template writes.
+ * Store mode: save the built query as a resource of the knowledge graph, described by a node shape, and derive a
+ * CONSTRUCT that exports what the query found. Saving goes through the resource API of Explore, like its own forms:
+ * the shape validates the change, and a graph with a shui:versioningGraph records it. Generic - which class and
+ * properties hold the query is configured by the caller.
  * Runs in the browser (window.CmemSparnatural.store) and in node (module.exports).
  *
- * Parameters (hash or query): store=<IRI of a shui:SparqlUpdate in a shape catalog>, target=<IRI>, optional
- * resource=<IRI> (overwrite and reload this query), json=<property IRI holding the saved query JSON>,
- * provenance=<property IRI linking exported resources to the query>, reference=<class IRIs, whitespace-separated,
- * whose resources are exported without what points at them>, mint=<IRI prefix for new queries>, reload=true (reload the surrounding page after saving).
+ * Parameters (hash or query): store=<IRI of a sh:NodeShape in a shape catalog>, target=<graph IRI>, optional
+ * resource=<IRI> (overwrite and reload this query), select=, json=, construct=<property IRIs holding the SPARQL, the
+ * query JSON and the CONSTRUCT>, link=<property IRI from the target to a new query>, provenance=<property IRI linking
+ * exported resources to the query>, reference=<class IRIs, whitespace-separated, whose resources are exported without
+ * what points at them>, mint=<IRI prefix for new queries>, reload=true (reload the surrounding page after saving).
  */
 (function (root, factory) {
   const sparql = typeof module === 'object' && module.exports ? require('./sparql.js') : root.CmemSparnatural.sparql;
@@ -18,8 +21,11 @@
 
   const SHUI = 'https://vocab.eccenca.com/shui/';
   const RDFS_LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
-  const UPDATE_ENDPOINT = '/dataplatform/proxy/default/update';
-  const IRI_PLACEHOLDERS = new Set(['target', 'resource']);
+  const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
+  const SH = 'http://www.w3.org/ns/shacl#';
+  const XSD_STRING = 'http://www.w3.org/2001/XMLSchema#string';
+  const SHAPES_GRAPH = 'https://vocab.eccenca.com/shacl/';
+  const RESOURCE_ENDPOINT = '/dataplatform/api/explore/resource';
 
   /** Absolute http(s) or urn IRI without characters that IRIREF forbids - safe to write as <iri>. */
   function isIri(s) {
@@ -36,7 +42,10 @@
       store: storeIri,
       target,
       resource: iri('resource'),
+      select: iri('select'),
       json: iri('json'),
+      construct: iri('construct'),
+      link: iri('link'),
       provenance: iri('provenance'),
       reference: (p.get('reference') || '').split(/\s+/).filter(isIri),
       mint: iri('mint') || target + 'query/',
@@ -188,45 +197,33 @@ WHERE {
 }`;
   }
 
-  // ---- template ----------------------------------------------------------------------------------
+  // ---- saved query -----------------------------------------------------------------------------
 
-  /**
-   * Fills {{name}} placeholders: target and resource as <IRI> (validated), everything else as an escaped string
-   * literal (the template may append @lang or ^^datatype). An unknown placeholder is an error, not left in place.
-   */
-  function fillTemplate(template, values) {
-    return String(template).replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (all, name) => {
-      if (!(name in values) || values[name] === undefined || values[name] === null) throw new Error(`No value for placeholder {{${name}}}`);
-      if (IRI_PLACEHOLDERS.has(name)) {
-        if (!isIri(values[name])) throw new Error(`{{${name}}} is not an IRI`);
-        return sparql.iriRef(values[name]);
-      }
-      return sparql.stringLiteral(values[name]);
-    });
-  }
-
-  /** The text of an update template - only from a graph typed shui:ShapeCatalog, where few may write. */
-  function templateQuery(storeIri) {
-    return `SELECT ?text WHERE {
+  /** The class a node shape describes - only from a graph typed shui:ShapeCatalog, where few may write. */
+  function classQuery(shapeIri) {
+    return `SELECT ?class WHERE {
   GRAPH ?catalog {
     ?catalog a <${SHUI}ShapeCatalog> .
-    ${sparql.iriRef(storeIri)} a <${SHUI}SparqlUpdate> ;
-      <${SHUI}queryText> ?text .
+    ${sparql.iriRef(shapeIri)} a <${SH}NodeShape> ;
+      <${SH}targetClass> ?class .
   }
 }
 LIMIT 1`;
   }
 
-  /** Saved JSON (when a json property is given) and label of the query resource in the target graph. */
-  function savedQuery({ target, resource, json }) {
-    const r = sparql.iriRef(resource);
-    return `SELECT ?json ?label WHERE {
-  GRAPH ${sparql.iriRef(target)} {
-    ${json ? `OPTIONAL { ${r} ${sparql.iriRef(json)} ?json . }` : ''}
-    OPTIONAL { ${r} <${RDFS_LABEL}> ?label . }
+  /** The configured properties with the name of the value each one holds. */
+  function properties({ select, json, construct }) {
+    return [['label', RDFS_LABEL], ['select', select], ['json', json], ['construct', construct]].filter(([, p]) => p);
   }
-}
-LIMIT 1`;
+
+  /** Label and configured properties of the query resource in the target graph. */
+  function savedQuery(params, resource) {
+    return `SELECT ?p ?o WHERE {
+  GRAPH ${sparql.iriRef(params.target)} {
+    ${sparql.iriRef(resource)} ?p ?o .
+    VALUES ?p { ${properties(params).map(([, p]) => sparql.iriRef(p)).join(' ')} }
+  }
+}`;
   }
 
   function firstValue(json, name) {
@@ -234,29 +231,96 @@ LIMIT 1`;
     return b && b[name] ? b[name].value : null;
   }
 
+  const textTerm = (value) => ({ termType: 'LITERAL', literal: { value, datatype: XSD_STRING } });
+  const iriTerm = (resource) => ({ termType: 'RESOURCE', resource });
+
+  /** A value of a SPARQL result as a term of the resource API. */
+  function term(o) {
+    if (o.type === 'uri') return iriTerm(o.value);
+    const lang = o['xml:lang'];
+    if (lang) return { termType: 'LITERAL', literal: { value: o.value, lang, datatype: RDF + 'langString' } };
+    return { termType: 'LITERAL', literal: { value: o.value, datatype: o.datatype || XSD_STRING } };
+  }
+
+  /** Result of savedQuery as property IRI -> terms. */
+  function savedValues(json) {
+    const out = {};
+    for (const b of json.results.bindings) (out[b.p.value] = out[b.p.value] || []).push(term(b.o));
+    return out;
+  }
+
+  /** Text of the first value of a property, or null. */
+  function textOf(saved, property) {
+    const t = property && saved[property] && saved[property][0];
+    return t && t.literal ? t.literal.value : null;
+  }
+
+  /** Whether two results of savedValues hold the same values - if not, somebody else saved in between. */
+  function sameValues(a, b) {
+    const key = (v) => JSON.stringify(Object.keys(v).sort().map((p) => [p, v[p].map((t) => JSON.stringify(t)).sort()]));
+    return key(a) === key(b);
+  }
+
   function mintResource(prefix, uuid) {
     return prefix + uuid;
   }
 
-  /** Returns update(text) -> Promise; runs with the session of the signed-in user. */
-  function makeUpdater(fetchFn, endpoint = UPDATE_ENDPOINT) {
-    return async function update(text) {
-      const res = await fetchFn(endpoint, {
-        method: 'POST',
+  // ---- change set ------------------------------------------------------------------------------
+  // Values are addressed by propertyIri, not by propertyShapeIri: the API refuses changes through a property shape
+  // with shui:readOnly, and a form may well protect what only this page should write. The node shape still validates.
+
+  /**
+   * Changes that create the query and link it from the target. newResource stays false although the query is new:
+   * with true the server mints its own IRI, and the CONSTRUCT would name another one.
+   */
+  function createChanges(params, resource, classIri, values) {
+    const changes = [{
+      resource,
+      newResource: false,
+      nodeShapeIris: [params.store],
+      valueChanges: [
+        { propertyIri: RDF + 'type', inserts: [iriTerm(classIri)] },
+        ...properties(params).map(([name, p]) => ({ propertyIri: p, inserts: [textTerm(values[name])] })),
+      ],
+    }];
+    // no node shape: the link is no reason to validate the whole target, which may be incomplete
+    if (params.link) changes.push({ resource: params.target, newResource: false, nodeShapeIris: [], valueChanges: [{ propertyIri: params.link, inserts: [iriTerm(resource)] }] });
+    return changes;
+  }
+
+  /** Changes that replace the saved values that differ; empty when none does. */
+  function updateChanges(params, resource, values, saved) {
+    const valueChanges = [];
+    for (const [name, p] of properties(params)) {
+      const old = saved[p] || [];
+      if (old.length === 1 && textOf(saved, p) === values[name]) continue;
+      const change = { propertyIri: p, inserts: [textTerm(values[name])] };
+      if (old.length) Object.assign(change, { deletes: old, deleteGraphIri: params.target });
+      valueChanges.push(change);
+    }
+    return valueChanges.length ? [{ resource, newResource: false, nodeShapeIris: [params.store], valueChanges }] : [];
+  }
+
+  /** Returns save(graph, changes) -> Promise; runs with the session of the signed-in user. */
+  function makeSaver(fetchFn, endpoint = RESOURCE_ENDPOINT) {
+    return async function save(graph, changes) {
+      const res = await fetchFn(`${endpoint}?${new URLSearchParams({ contextGraph: graph, shapeGraph: SHAPES_GRAPH })}`, {
+        method: 'PUT',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ update: text }),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ changes }),
       });
       if (!res.ok) {
         let msg = '';
         try { msg = await res.text(); } catch (e) { /* ignore */ }
-        throw new sparql.SparqlError(res.status, `HTTP ${res.status}${msg ? ': ' + msg.slice(0, 300) : ''}`);
+        try { msg = JSON.parse(msg).detail || msg; } catch (e) { /* not JSON */ }
+        throw new sparql.SparqlError(res.status, `HTTP ${res.status}${msg ? ': ' + msg.slice(0, 500) : ''}`);
       }
     };
   }
 
   return {
     isIri, readStoreParams, splitPrologue, projectedVariables, whereVariables, classesByVariable, stripSolutionLimit, buildConstruct,
-    fillTemplate, templateQuery, savedQuery, firstValue, mintResource, makeUpdater, UPDATE_ENDPOINT, UNBOUND,
+    classQuery, savedQuery, savedValues, textOf, sameValues, firstValue, mintResource, createChanges, updateChanges, makeSaver, UNBOUND,
   };
 });

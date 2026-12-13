@@ -131,26 +131,36 @@ Add a tab to the integrations module of any application view and point it to the
 
 ### Save queries into the knowledge graph (store mode)
 
-With `store` and `target`, a field for the name of the query and a **Save** button appear in the header. *Save* fills
-an update template with the query and runs it with your own rights. What gets written where is entirely up to the
-template, so an application can keep queries in its own model:
+With `store` and `target`, a field for the name of the query and a **Save** button appear in the header. *Save* writes
+the query as a resource described by a node shape, with your own rights. Which class and which properties hold it is
+up to the caller, so an application can keep queries in its own model:
 
 | Parameter | Default | Effect |
 |---|---|---|
-| `store` | none | IRI of a `shui:SparqlUpdate` whose `shui:queryText` is the template. Only templates in a graph typed `shui:ShapeCatalog` are used. |
-| `target` | none | IRI handed to the template as `{{target}}`, usually the graph to write into. |
+| `store` | none | IRI of the `sh:NodeShape` that describes a saved query. Its `sh:targetClass` becomes the class of a new one. Only shapes in a graph typed `shui:ShapeCatalog` are used. |
+| `target` | none | IRI of the graph to write into. |
 | `resource` | none | IRI of a saved query: *Save* overwrites it, and the page opens it again (name and query). Without it, *Save* mints a new IRI. |
 | `mint` | `{target}query/` | Prefix of new query IRIs; a UUID is appended. |
-| `json` | none | Property under which the template stores `{{json}}`; needed to open a saved query again. |
-| `provenance` | none | Property that links every exported resource to the query in `{{construct}}`. |
-| `reference` | none | Class IRIs, separated by whitespace, of reference data such as municipalities or codes: `{{construct}}` exports their resources without the statements pointing at them. |
+| `select` | none | Property that holds the SPARQL SELECT. |
+| `json` | none | Property that holds Sparnatural's query JSON; needed to open a saved query again. |
+| `construct` | none | Property that holds the derived CONSTRUCT (see below). |
+| `link` | none | Property that links the resource `target` to a new query. |
+| `provenance` | none | Property that links every exported resource to the query in the CONSTRUCT. |
+| `reference` | none | Class IRIs, separated by whitespace, of reference data such as municipalities or codes: the CONSTRUCT exports their resources without the statements pointing at them. |
 | `reload` | `false` | `true`: reload the surrounding page after saving, so that it shows what was written. |
 
-The template's placeholders: `{{target}}` and `{{resource}}` become `<IRI>`; `{{label}}`, `{{select}}`, `{{json}}`
-(Sparnatural's query JSON) and `{{construct}}` become escaped string literals, to which the template may append a
-language tag or datatype. An unknown placeholder stops the save.
+The name is always written to `rdfs:label`; all values are plain strings. Saving uses the same API as the forms in
+Explore, which has these effects:
 
-`{{construct}}` exports the resources the query selects, so that every class can become a table downstream (for
+- **Versioning**: in a graph with a `shui:versioningGraph`, every save is recorded with the user, the time, and the old
+  and new values. A new query with `link` gives two entries, one for the query and one for `target`.
+- **Validation**: the node shape is checked before anything is written; a violation stops the save and is shown.
+- **Read-only fields**: properties with `shui:readOnly` in the node shape are written all the same. Protect `select`,
+  `json` and `construct` that way if they should only be changed here.
+- **Concurrent changes**: if the saved query was changed since you opened it, *Save* says so and writes nothing.
+  Saving again replaces that change.
+
+The CONSTRUCT exports the resources the query selects, so that every class can become a table downstream (for
 example in PostgreSQL). The query decides *which* resources; what is analysed about them comes later, so each one is
 exported with all its data. The SELECT runs without its result limit, and for every variable of the query - also the
 ones hidden in the results, such as a resource the query only walks through - the export holds:
