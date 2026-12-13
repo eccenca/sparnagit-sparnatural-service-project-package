@@ -5,8 +5,8 @@
  *
  * Parameters (hash or query): store=<IRI of a shui:SparqlUpdate in a shape catalog>, target=<IRI>, optional
  * resource=<IRI> (overwrite and reload this query), json=<property IRI holding the saved query JSON>,
- * provenance=<property IRI linking exported resources to the query>, mint=<IRI prefix for new queries>,
- * reload=true (reload the surrounding page after saving).
+ * provenance=<property IRI linking exported resources to the query>, reference=<class IRIs, whitespace-separated,
+ * whose resources are exported without what points at them>, mint=<IRI prefix for new queries>, reload=true (reload the surrounding page after saving).
  */
 (function (root, factory) {
   const sparql = typeof module === 'object' && module.exports ? require('./sparql.js') : root.CmemSparnatural.sparql;
@@ -38,6 +38,7 @@
       resource: iri('resource'),
       json: iri('json'),
       provenance: iri('provenance'),
+      reference: (p.get('reference') || '').split(/\s+/).filter(isIri),
       mint: iri('mint') || target + 'query/',
       reload: p.get('reload') === 'true' || p.get('reload') === '1',
     };
@@ -133,6 +134,8 @@
    * - every statement about it (`?v ?p ?o`) and every statement pointing at it (`?s ?p ?v`),
    * - the types of the resources at the other end, so that every link ends in a resource with a class,
    * - with provenance and resource, `?v <provenance> <resource>`.
+   * A resource of a reference class (a municipality, a code) is exported without the statements pointing at it:
+   * everything in the data points there, so they would add resources the query never selected.
    * Blank nodes are not supported: one step is the whole description only where the data has none, and a blank
    * node at the other end is neither followed nor typed.
    * The SELECT runs without its result limit as a subquery. Values a row leaves unbound become UNBOUND, which no
@@ -140,7 +143,7 @@
    * is the sum of what each variable has, not the product - and the empty branch makes every row count once, so the
    * class and provenance triples are written for every resource found.
    */
-  function buildConstruct(select, { provenance, resource } = {}) {
+  function buildConstruct(select, { provenance, resource, reference = [] } = {}) {
     const aggregate = AGGREGATE.test(splitPrologue(select).body);
     const vars = aggregate ? projectedVariables(select) : whereVariables(select);
     if (!vars.length) throw new Error('The query uses no variable');
@@ -159,9 +162,10 @@
       if (known) tmpl.push(`${r(v)} a ${sparql.iriRef(known)} .`);
       if (withProvenance) tmpl.push(`${r(v)} ${sparql.iriRef(provenance)} ${sparql.iriRef(resource)} .`);
       tmpl.push(`${b(v)} ?out_p_${v} ?out_o_${v} .`, `?out_o_${v} a ?out_t_${v} .`);
-      tmpl.push(`?in_s_${v} ?in_p_${v} ${b(v)} .`, `?in_s_${v} a ?in_t_${v} .`);
       // the class an rdf:type statement points at is no resource of the result
       branches.push(`{ ${b(v)} ?out_p_${v} ?out_o_${v} . OPTIONAL { ?out_o_${v} a ?out_t_${v} . FILTER(?out_p_${v} != ${type}) } }`);
+      if ((classes[v] || []).some((c) => reference.includes(c))) continue;
+      tmpl.push(`?in_s_${v} ?in_p_${v} ${b(v)} .`, `?in_s_${v} a ?in_t_${v} .`);
       branches.push(`{ ?in_s_${v} ?in_p_${v} ${b(v)} . OPTIONAL { ?in_s_${v} a ?in_t_${v} . } }`);
     }
     // ?b_v: the value or UNBOUND (for the branches); ?r_v: the value if it is a resource, else unbound (for the fixed

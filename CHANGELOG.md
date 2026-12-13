@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Added
 
 - store mode: with `store` and `target`, *Save* writes the query (name, SPARQL, query JSON and a derived CONSTRUCT that exports every resource the query selects with its class and all statements about it and pointing at it; blank nodes are not supported) through an update template from a shape catalog, with the user's own rights; with `resource` a saved query opens again and is overwritten
+  - `reference` names classes of reference data (municipalities, codes) whose resources are exported without the statements pointing at them; otherwise the export holds every record that shares a municipality with a selected one
 
 ## [14.2.0-8] 2026-12-11
 

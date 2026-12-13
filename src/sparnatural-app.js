@@ -427,7 +427,7 @@
       const template = CS.store.firstValue(found, 'text');
       if (!template) throw new Error('no update template ' + storeParams.store + ' in a shape catalog you can read');
       const resource = storeParams.resource || CS.store.mintResource(storeParams.mint, crypto.randomUUID());
-      const construct = CS.store.buildConstruct(lastQuery, { provenance: storeParams.provenance, resource });
+      const construct = CS.store.buildConstruct(lastQuery, { provenance: storeParams.provenance, reference: storeParams.reference, resource });
       await update(CS.store.fillTemplate(template, {
         target: storeParams.target,
         resource,

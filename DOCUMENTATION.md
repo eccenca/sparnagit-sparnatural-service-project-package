@@ -143,6 +143,7 @@ template, so an application can keep queries in its own model:
 | `mint` | `{target}query/` | Prefix of new query IRIs; a UUID is appended. |
 | `json` | none | Property under which the template stores `{{json}}`; needed to open a saved query again. |
 | `provenance` | none | Property that links every exported resource to the query in `{{construct}}`. |
+| `reference` | none | Class IRIs, separated by whitespace, of reference data such as municipalities or codes: `{{construct}}` exports their resources without the statements pointing at them. |
 | `reload` | `false` | `true`: reload the surrounding page after saving, so that it shows what was written. |
 
 The template's placeholders: `{{target}}` and `{{resource}}` become `<IRI>`; `{{label}}`, `{{select}}`, `{{json}}`
@@ -155,7 +156,9 @@ exported with all its data. The SELECT runs without its result limit, and for ev
 ones hidden in the results, such as a resource the query only walks through - the export holds:
 
 - the resource with the class the query selected it by (a variable without a class keeps the types it has),
-- every statement about it and every statement pointing at it (its symmetric concise bounded description),
+- every statement about it and every statement pointing at it (its symmetric concise bounded description);
+  for a resource of a `reference` class only the statements about it, because every record in the data points at a
+  municipality or a code and would otherwise be exported without having been selected,
 - the class of every resource at the other end of those statements, so that no link ends in a resource without one,
 - with `provenance`, `<resource> <provenance> <query>`.
 

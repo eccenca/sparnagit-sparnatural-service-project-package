@@ -22,7 +22,7 @@ test('store parameters are off without store and target', () => {
 
 test('store parameters are read and validated', () => {
   const p = store.readStoreParams(new URLSearchParams('store=http://t/upd&target=http://g/&resource=http://g/q/1&json=http://v/json&provenance=http://v/aus&mint=http://g/abfrage/&reload=true'));
-  assert.deepEqual(p, { store: 'http://t/upd', target: 'http://g/', resource: 'http://g/q/1', json: 'http://v/json', provenance: 'http://v/aus', mint: 'http://g/abfrage/', reload: true });
+  assert.deepEqual(p, { store: 'http://t/upd', target: 'http://g/', resource: 'http://g/q/1', json: 'http://v/json', provenance: 'http://v/aus', reference: [], mint: 'http://g/abfrage/', reload: true });
 });
 
 test('mint defaults to {target}query/ and reload to false', () => {
@@ -38,6 +38,11 @@ test('invalid IRIs switch store mode off or drop the optional parameter', () => 
   const p = store.readStoreParams(new URLSearchParams('store=http://t/upd&target=http://g/&resource=urn:x y&provenance=nope'));
   assert.equal(p.resource, null);
   assert.equal(p.provenance, null);
+});
+
+test('reference is a whitespace-separated list of class IRIs, invalid ones dropped', () => {
+  const p = store.readStoreParams(new URLSearchParams({ store: 'http://t/upd', target: 'http://g/', reference: 'http://ex/Gemeinde  nope http://ex/Kreis' }));
+  assert.deepEqual(p.reference, ['http://ex/Gemeinde', 'http://ex/Kreis']);
 });
 
 test('isIri accepts http(s) and urn IRIs without forbidden characters', () => {
@@ -150,6 +155,16 @@ test('buildConstruct adds provenance to every resource when provenance and resou
   assert.match(c, /\?r_Waffe <http:\/\/v\/ausAbfrage> <http:\/\/g\/abfrage\/1> \./);
   assert.match(c, /\?r_Waffenbezug <http:\/\/v\/ausAbfrage> <http:\/\/g\/abfrage\/1> \./);
   assert.ok(!/ausAbfrage/.test(store.buildConstruct(HIDDEN, { provenance: 'http://v/ausAbfrage' })));
+});
+
+test('buildConstruct exports no statements pointing at a resource of a reference class', () => {
+  const c = store.buildConstruct(HIDDEN, { reference: ['http://ex/Waffenbezug'], provenance: 'http://v/ausAbfrage', resource: 'http://g/abfrage/1' });
+  assert.ok(!/in_[spt]_Waffenbezug/.test(c));
+  // everything else stays: the statements about it, its class and provenance, and the other resources
+  assert.ok(c.includes('UNION { ?b_Waffenbezug ?out_p_Waffenbezug ?out_o_Waffenbezug .'));
+  assert.match(c, /\?r_Waffenbezug a <http:\/\/ex\/Waffenbezug> \./);
+  assert.match(c, /\?r_Waffenbezug <http:\/\/v\/ausAbfrage> <http:\/\/g\/abfrage\/1> \./);
+  assert.ok(c.includes('UNION { ?in_s_Waffe ?in_p_Waffe ?b_Waffe .'));
 });
 
 test('buildConstruct keeps the projection of an aggregating query', () => {
