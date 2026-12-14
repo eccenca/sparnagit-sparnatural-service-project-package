@@ -129,6 +129,53 @@ Add a tab to the integrations module of any application view and point it to the
 | `links` | Explore and BKE (see below) | Link targets per result, see below. |
 | `fulltext` | `cmembaseindex` | Name of the GraphDB Lucene connector for full-text search; `off` disables it. |
 
+### Save queries into the knowledge graph (store mode)
+
+With `store` and `target`, a field for the name of the query and a **Save** button appear in the header. *Save* writes
+the query as a resource described by a node shape, with your own rights. Which class and which properties hold it is
+up to the caller, so an application can keep queries in its own model:
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `store` | none | IRI of the `sh:NodeShape` that describes a saved query. Its `sh:targetClass` becomes the class of a new one. Only shapes in a graph typed `shui:ShapeCatalog` are used. |
+| `target` | none | IRI of the graph to write into. |
+| `resource` | none | IRI of a saved query: *Save* overwrites it, and the page opens it again (name and query). Without it, *Save* mints a new IRI. |
+| `mint` | `{target}query/` | Prefix of new query IRIs; a UUID is appended. |
+| `select` | none | Property that holds the SPARQL SELECT. |
+| `json` | none | Property that holds Sparnatural's query JSON; needed to open a saved query again. |
+| `construct` | none | Property that holds the derived CONSTRUCT (see below). |
+| `link` | none | Property that links the resource `target` to a new query. |
+| `provenance` | none | Property that links every exported resource to the query in the CONSTRUCT. |
+| `reference` | none | Class IRIs, separated by whitespace, of reference data such as municipalities or codes: the CONSTRUCT exports their resources without the statements pointing at them. |
+| `reload` | `false` | `true`: reload the surrounding page after saving, so that it shows what was written. |
+
+The name is always written to `rdfs:label`; all values are plain strings. Saving uses the same API as the forms in
+Explore, which has these effects:
+
+- **Versioning**: in a graph with a `shui:versioningGraph`, every save is recorded with the user, the time, and the old
+  and new values. A new query with `link` gives two entries, one for the query and one for `target`.
+- **Validation**: the node shape is checked before anything is written; a violation stops the save and is shown.
+- **Read-only fields**: properties with `shui:readOnly` in the node shape are written all the same. Protect `select`,
+  `json` and `construct` that way if they should only be changed here.
+- **Concurrent changes**: if the saved query was changed since you opened it, *Save* says so and writes nothing.
+  Saving again replaces that change.
+
+The CONSTRUCT exports the resources the query selects, so that every class can become a table downstream (for
+example in PostgreSQL). The query decides *which* resources; what is analysed about them comes later, so each one is
+exported with all its data. The SELECT runs without its result limit, and for every variable of the query - also the
+ones hidden in the results, such as a resource the query only walks through - the export holds:
+
+- the resource with the class the query selected it by (a variable without a class keeps the types it has),
+- every statement about it and every statement pointing at it (its symmetric concise bounded description);
+  for a resource of a `reference` class only the statements about it, because every record in the data points at a
+  municipality or a code and would otherwise be exported without having been selected,
+- the class of every resource at the other end of those statements, so that no link ends in a resource without one,
+- with `provenance`, `<resource> <provenance> <query>`.
+
+Values a row leaves unbound (an empty OPTIONAL) export nothing. A query with aggregates exports only what it projects.
+**Blank nodes are not supported**: the description goes one step, which is complete only for data without blank
+nodes; a blank node is neither followed nor given a class.
+
 Set the integrations module's `order` to a negative number (for example `-10`) to make the query builder the first
 screen of the view.
 
