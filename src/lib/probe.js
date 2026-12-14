@@ -4,7 +4,7 @@
  * Shapes mode only asks the data whether a property shape's path occurs for its class, and for ranges only where the
  * shape leaves them open. Most property shapes name their range (sh:datatype, or an offered sh:class), so an ASK is
  * enough, and GraphDB stops at the first match; the few others get an exact range query for that class and path.
- * ISI integration graph (11 graphs, 155 property shapes): 38 s for the full profile, 4.8 s for 177 probes, same model.
+ * Integration graph (11 graphs, 155 property shapes): 38 s for the full profile, 4.8 s for 177 probes, same model.
  * The worst probe is a path that is frequent elsewhere but absent for the class (no early stop; 1.5 s there).
  *
  * The probes run on the dataset of the executor (default-graph-uri: the import closure, as the user may read it).

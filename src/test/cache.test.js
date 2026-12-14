@@ -109,7 +109,7 @@ test('full storage: writeCache drops the other cache entries and retries once', 
 // The cache outlives releases: its key carries CONFIG_VERSION, not the build id. Whatever shapes a cached entry
 // (the code below) must bump it, or users keep configurations of the old code for up to MAX_AGE_MS.
 const CONFIG_CODE = ['lib/sparql.js', 'lib/profile.js', 'lib/stats.js', 'lib/shapes.js', 'lib/fulltext.js', 'lib/config.js'];
-const RECORDED = { version: 2, sha256: 'ff15583414f131081ab1ce966ff9a9642294976084da3aa0a23e1f0fa9b075d9' };
+const RECORDED = { version: 2, sha256: 'be27ecde52504c03d8ef2c19b8d0083efbc54d803ffc4b074604bd6b25fdd61f' };
 
 function configCodeHash() {
   const crypto = require('node:crypto');

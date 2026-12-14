@@ -101,7 +101,7 @@
    * The properties of one class, as two queries with the same result columns (?c ?p ?oc ?dt ?n): relations with the
    * classes of their objects, and literals with their datatypes. With `graph`, in that graph only (object classes
    * too); without, in the dataset of the executor. No path restriction: VALUES ?p or FILTER(?p IN …) make GraphDB
-   * scan those predicates first (Delikt, 12.9 M triples: 7.5 s without, 21 s with the 57 paths of the ISI shapes).
+   * scan those predicates first (Delikt, 12.9 M triples: 7.5 s without, 21 s with the 57 paths of the shapes).
    */
   function propertiesQueries(classIri, { graph = null } = {}) {
     const c = I(classIri);

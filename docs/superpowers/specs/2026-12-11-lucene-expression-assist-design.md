@@ -15,7 +15,7 @@ Help users write the Lucene expression in *Text → Full text (Lucene)* while th
 
 Not in scope: a full Lucene parser in the browser, saved searches, and query suggestions across types.
 
-## Validated facts (local CMEM, GraphDB 11.5.3, `cmembaseindex`, graph `isi/graph/vbs/` with 12.9 M triples)
+## Validated facts (local CMEM, GraphDB 11.5.3, `cmembaseindex`, a graph with 12.9 M triples)
 
 | Question | Result |
 |---|---|
@@ -89,7 +89,7 @@ before sending. Unknown aliases are left alone, so Lucene reports them.
 ## Tests
 
 - Unit tests for the pure functions, using recorded `listOptionValues` and snippet JSON fixtures.
-- Browser check on `isi/graph/vbs/`:
+- Browser check on that graph:
   - word completion for `sicher` gives *Sicherstellung*;
   - `label:0e8ef*` finds the weapon;
   - `glock AND (` shows the error position;
@@ -102,7 +102,7 @@ and docs: half a day.
 
 ## Implementation notes (2026-12-11)
 
-Built as designed, verified in the browser on `isi/graph/vbs/`: `sicherst` offers *Sicherstellung*, choosing it with ↓ and
+Built as designed, verified in the browser on that graph: `sicherst` offers *Sicherstellung*, choosing it with ↓ and
 Enter gives "264 Sicherstellung match" (all seizures) without adding the value, `lab` offers `label:`, `label:0437af`
 offers `0437AF702C`, `label:0437*` counts 1 and the search returns that one seizure, `glock AND (` reports the error.
 Where it differs from the design above:
