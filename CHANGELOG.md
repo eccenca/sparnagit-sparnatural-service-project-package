@@ -6,7 +6,7 @@ If the package contains content from external sources, the release notes of thes
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/)
 
-## [Unreleased]
+## [14.2.0-10] 2026-12-14
 
 ### Added
 
@@ -18,14 +18,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
-- mode *Shaped* checks the data only for what the shapes need (does a shaped property occur; its values only where the shape leaves the range open) instead of reading all statistics: same configuration, much faster (ISI integration graph 38 s → 5 s, `vbs` 16 s → 5 s)
+- mode *Shaped* checks the data only for what the shapes need (does a shaped property occur; its values only where the shape leaves the range open) instead of reading all statistics: same configuration, much faster (integration graph with 14 M triples 38 s → 5 s, its largest import alone 16 s → 5 s)
 - relations with several target types list them in the order of the types, in every mode (was the incidental order of the statistics); a literal range takes the most frequent datatype
 
 ## [14.2.0-7] 2026-12-11
 
 ### Changed
 
-- faster configuration for graphs with many imports: each readable graph of the import closure is read on its own and the parts are joined, with the same result (ISI integration graph, 11 graphs: 131 s → 33 s; also for users who can read only some graphs)
+- faster configuration for graphs with many imports: each readable graph of the import closure is read on its own and the parts are joined, with the same result (integration graph with 11 graphs: 131 s → 33 s; also for users who can read only some graphs)
 - mode *Shaped* reads the statistics of the shaped types only
 - package updates keep the configurations cached in the browser unless the way they are built changes
 

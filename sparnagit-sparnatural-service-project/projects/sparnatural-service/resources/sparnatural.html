@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Search</title>
-  <!-- Sparnatural service, build v14.2.0-8 -->
-  <link rel="stylesheet" href="vendor/yasgui/yasgui.min.css?v=v14.2.0-8">
-  <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=v14.2.0-8">
-  <link rel="stylesheet" href="vendor/sparnatural/sparnatural.css?v=v14.2.0-8">
-  <link rel="stylesheet" href="sparnatural-theme-cmem.css?v=v14.2.0-8">
+  <!-- Sparnatural service, build v14.2.0-10 -->
+  <link rel="stylesheet" href="vendor/yasgui/yasgui.min.css?v=v14.2.0-10">
+  <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=v14.2.0-10">
+  <link rel="stylesheet" href="vendor/sparnatural/sparnatural.css?v=v14.2.0-10">
+  <link rel="stylesheet" href="sparnatural-theme-cmem.css?v=v14.2.0-10">
 </head>
 <body>
   <header class="cmem-sn-header">
@@ -16,6 +16,10 @@
     <span id="mode-area"></span>
     <span class="cmem-sn-spacer"></span>
     <span id="status" class="cmem-sn-status" role="status" aria-live="polite"></span>
+    <span id="store-area" class="cmem-sn-store" hidden>
+      <input type="text" id="store-label" placeholder="Name of the query" aria-label="Name of the query">
+      <button type="button" id="store-save" title="Save the query (SPARQL, query JSON and the derived CONSTRUCT)" disabled>Save</button>
+    </span>
     <button type="button" id="rebuild" title="Read the graph again and rebuild the query builder">Rebuild</button>
   </header>
   <div id="message" hidden></div>
@@ -26,22 +30,23 @@
   </div>
   <div id="yasr"></div>
 
-  <script src="vendor/yasgui/yasgui.min.js?v=v14.2.0-8"></script>
-  <script src="vendor/sparnatural/sparnatural.js?v=v14.2.0-8"></script>
-  <script src="vendor/sparnatural-yasgui-plugins/sparnatural-yasgui-plugins.js?v=v14.2.0-8"></script>
-  <script src="lib/sparql.js?v=v14.2.0-8"></script>
-  <script src="lib/links.js?v=v14.2.0-8"></script>
-  <script src="lib/params.js?v=v14.2.0-8"></script>
-  <script src="lib/profile.js?v=v14.2.0-8"></script>
-  <script src="lib/probe.js?v=v14.2.0-8"></script>
-  <script src="lib/stats.js?v=v14.2.0-8"></script>
-  <script src="lib/shapes.js?v=v14.2.0-8"></script>
-  <script src="lib/fulltext.js?v=v14.2.0-8"></script>
-  <script src="lib/config.js?v=v14.2.0-8"></script>
-  <script src="lib/cache.js?v=v14.2.0-8"></script>
-  <script src="lib/graphs.js?v=v14.2.0-8"></script>
-  <script src="lib/mapquery.js?v=v14.2.0-8"></script>
-  <script src="lib/theme.js?v=v14.2.0-8"></script>
-  <script src="sparnatural-app.js?v=v14.2.0-8"></script>
+  <script src="vendor/yasgui/yasgui.min.js?v=v14.2.0-10"></script>
+  <script src="vendor/sparnatural/sparnatural.js?v=v14.2.0-10"></script>
+  <script src="vendor/sparnatural-yasgui-plugins/sparnatural-yasgui-plugins.js?v=v14.2.0-10"></script>
+  <script src="lib/sparql.js?v=v14.2.0-10"></script>
+  <script src="lib/links.js?v=v14.2.0-10"></script>
+  <script src="lib/params.js?v=v14.2.0-10"></script>
+  <script src="lib/profile.js?v=v14.2.0-10"></script>
+  <script src="lib/probe.js?v=v14.2.0-10"></script>
+  <script src="lib/stats.js?v=v14.2.0-10"></script>
+  <script src="lib/shapes.js?v=v14.2.0-10"></script>
+  <script src="lib/fulltext.js?v=v14.2.0-10"></script>
+  <script src="lib/config.js?v=v14.2.0-10"></script>
+  <script src="lib/cache.js?v=v14.2.0-10"></script>
+  <script src="lib/graphs.js?v=v14.2.0-10"></script>
+  <script src="lib/mapquery.js?v=v14.2.0-10"></script>
+  <script src="lib/theme.js?v=v14.2.0-10"></script>
+  <script src="lib/store.js?v=v14.2.0-10"></script>
+  <script src="sparnatural-app.js?v=v14.2.0-10"></script>
 </body>
 </html>
